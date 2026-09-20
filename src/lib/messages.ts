@@ -66,3 +66,16 @@ export function formatUpdated(items: ParsedItem[]): string {
   const summary = items.map((item) => `${item.amount} ${item.description}`).join(", ");
   return `Updated: ${summary}`;
 }
+
+/** The reply after a message was edited into something with no expense in it. */
+export function formatRemoved(count: number): string {
+  return `Removed ${count} expense(s) from that message.`;
+}
+
+/**
+ * The reply when an edit cannot be read. Unlike a new message, an unreadable
+ * edit changes nothing, so the group is told the old values still stand.
+ */
+export function formatEditReject(problems: Problem[]): string {
+  return `Edit not applied, old values kept.\n${formatReject(problems)}`;
+}

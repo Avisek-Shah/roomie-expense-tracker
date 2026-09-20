@@ -1,26 +1,45 @@
 import { Bot, webhookCallback, type Context } from "grammy";
+import type { Chat, User } from "grammy/types";
 
-import { formatReject, HELP_TEXT, SAVED_FALLBACK_TEXT } from "@/lib/messages";
+import {
+  formatEditReject,
+  formatRemoved,
+  formatReject,
+  formatUpdated,
+  HELP_TEXT,
+  SAVED_FALLBACK_TEXT,
+} from "@/lib/messages";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
 
+type RoomChat = Chat.GroupChat | Chat.SupergroupChat;
+
+/**
+ * Only real people writing in the shared room count. A private chat with the
+ * bot would otherwise create a Group row for a chat that is not a room.
+ */
+function roomSenderOf(ctx: Context): { chat: RoomChat; from: User } | null {
+  const chat = ctx.chat;
+  if (!chat || (chat.type !== "group" && chat.type !== "supergroup")) return null;
+  if (!ctx.from || ctx.from.is_bot) return null;
+  return { chat, from: ctx.from };
+}
+
 /**
  * Replies to the message we are handling. A failed reply must never bubble up:
  * a non-200 response makes Telegram retry the same update indefinitely.
  */
-async function replySafely(ctx: Context, text: string): Promise<boolean> {
+async function replySafely(ctx: Context, text: string): Promise<void> {
   try {
     const replyTo = ctx.msg?.message_id;
     await ctx.reply(
       text,
       replyTo ? { reply_parameters: { message_id: replyTo } } : undefined,
     );
-    return true;
   } catch (error) {
     console.error("Failed to reply:", error);
-    return false;
   }
 }
 
@@ -39,19 +58,59 @@ async function confirmSaved(ctx: Context): Promise<void> {
   await replySafely(ctx, SAVED_FALLBACK_TEXT);
 }
 
+/**
+ * Creates the User and Group rows if they are new, and refreshes the fields
+ * people change: members rename themselves and groups get renamed.
+ */
+async function upsertParticipants(chat: RoomChat, from: User) {
+  const telegramUserId = String(from.id);
+  const telegramChatId = String(chat.id);
+  const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ");
+  const username = from.username ?? null;
+  const groupName = chat.title ?? null;
+
+  const user = await prisma.user.upsert({
+    where: { telegramUserId },
+    create: { telegramUserId, username, displayName },
+    update: { username, displayName },
+  });
+
+  const group = await prisma.group.upsert({
+    where: { telegramChatId },
+    create: { telegramChatId, name: groupName },
+    update: { name: groupName },
+  });
+
+  return { userId: user.id, groupId: group.id };
+}
+
+type ExpenseContext = {
+  userId: string;
+  groupId: string;
+  telegramMessageId: bigint;
+  createdAt: Date;
+};
+
+/** Shapes parsed items into Expense rows. `amount` stays a string for Decimal. */
+function toExpenseRows(items: ParsedItem[], context: ExpenseContext) {
+  return items.map((item) => ({
+    amount: item.amount,
+    description: item.description,
+    itemIndex: item.index,
+    ...context,
+  }));
+}
+
 // Registered before the text handler so `/help` never reaches the parser.
 bot.command("help", async (ctx) => {
   await replySafely(ctx, HELP_TEXT);
 });
 
 bot.on("message:text", async (ctx) => {
-  // Only real people in the shared group. A private chat with the bot would
-  // otherwise create a Group row for a chat that is not a room.
-  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
-  if (!ctx.from || ctx.from.is_bot) return;
+  const sender = roomSenderOf(ctx);
+  if (!sender) return;
 
   const result = parseMessage(ctx.message.text);
-
   if (result.kind === "ignore") return;
 
   if (result.kind === "reject") {
@@ -59,35 +118,13 @@ bot.on("message:text", async (ctx) => {
     return;
   }
 
-  // Telegram IDs are stored as strings: supergroup chat IDs exceed a 32-bit
-  // int, and strings survive JSON serialisation without the BigInt problem.
-  const telegramUserId = String(ctx.from.id);
-  const telegramChatId = String(ctx.chat.id);
-
-  // Users rename themselves, so refresh the mutable fields on every message.
-  const displayName = [ctx.from.first_name, ctx.from.last_name]
-    .filter(Boolean)
-    .join(" ");
-  const username = ctx.from.username ?? null;
-  const groupName = ctx.chat.title ?? null;
-
   try {
-    const user = await prisma.user.upsert({
-      where: { telegramUserId },
-      create: { telegramUserId, username, displayName },
-      update: { username, displayName },
-    });
-
-    const group = await prisma.group.upsert({
-      where: { telegramChatId },
-      create: { telegramChatId, name: groupName },
-      update: { name: groupName },
-    });
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
 
     const saved = await prisma.expense.createMany({
       data: toExpenseRows(result.items, {
-        userId: user.id,
-        groupId: group.id,
+        userId,
+        groupId,
         telegramMessageId: BigInt(ctx.message.message_id),
         // Bucket the expense by when the message was sent, not when we
         // processed it, so replayed updates land in the right month.
@@ -109,21 +146,61 @@ bot.on("message:text", async (ctx) => {
   await confirmSaved(ctx);
 });
 
-type ExpenseContext = {
-  userId: string;
-  groupId: string;
-  telegramMessageId: bigint;
-  createdAt: Date;
-};
+/**
+ * Telegram sends an edit as its own update. The saved items always mirror the
+ * current text of the message, so an edit replaces, removes, or keeps them.
+ */
+bot.on("edited_message:text", async (ctx) => {
+  const sender = roomSenderOf(ctx);
+  if (!sender) return;
 
-/** Shapes parsed items into Expense rows. `amount` stays a string for Decimal. */
-function toExpenseRows(items: ParsedItem[], context: ExpenseContext) {
-  return items.map((item) => ({
-    amount: item.amount,
-    description: item.description,
-    itemIndex: item.index,
-    ...context,
-  }));
-}
+  const message = ctx.editedMessage;
+  const telegramMessageId = BigInt(message.message_id);
+  const result = parseMessage(message.text);
+
+  if (result.kind === "reject") {
+    await replySafely(ctx, formatEditReject(result.problems));
+    return;
+  }
+
+  try {
+    if (result.kind === "ignore") {
+      // The message no longer reads as an expense, for example it was edited
+      // to "cancel". Deleting the Telegram message itself is invisible to us,
+      // so editing it is the only way to take an expense back.
+      const group = await prisma.group.findUnique({
+        where: { telegramChatId: String(sender.chat.id) },
+      });
+      if (!group) return;
+
+      const removed = await prisma.expense.deleteMany({
+        where: { groupId: group.id, telegramMessageId },
+      });
+      if (removed.count > 0) await replySafely(ctx, formatRemoved(removed.count));
+      return;
+    }
+
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const rows = toExpenseRows(result.items, {
+      userId,
+      groupId,
+      telegramMessageId,
+      // The original send time, never edit_date: editing a typo must not move
+      // the expense into a later month.
+      createdAt: new Date(message.date * 1000),
+    });
+
+    // One transaction, so the message is never left without its expenses.
+    await prisma.$transaction([
+      prisma.expense.deleteMany({ where: { groupId, telegramMessageId } }),
+      prisma.expense.createMany({ data: rows }),
+    ]);
+
+    console.log(`Updated message ${message.message_id} to ${rows.length} expense(s)`);
+    await replySafely(ctx, formatUpdated(result.items));
+  } catch (error) {
+    console.error("Failed to apply edit:", error);
+  }
+});
 
 export const POST = webhookCallback(bot, "std/http");

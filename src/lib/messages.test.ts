@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { describeProblem, formatReject, formatUpdated, HELP_TEXT } from "./messages";
+import {
+  describeProblem,
+  formatEditReject,
+  formatRemoved,
+  formatReject,
+  formatUpdated,
+  HELP_TEXT,
+} from "./messages";
 
 describe("messages", () => {
   it("names every outcome in the help text", () => {
@@ -43,5 +50,15 @@ describe("messages", () => {
         { index: 1, amount: "110", description: "sabji" },
       ]),
     ).toBe("Updated: 200 aalu, 110 sabji");
+  });
+
+  it("reports how many expenses an edit removed", () => {
+    expect(formatRemoved(3)).toBe("Removed 3 expense(s) from that message.");
+  });
+
+  it("says the old values stand when an edit cannot be read", () => {
+    const reply = formatEditReject([{ segment: "chicken", reason: "no_amount" }]);
+    expect(reply.split("\n")[0]).toBe("Edit not applied, old values kept.");
+    expect(reply).toContain('• "chicken": no amount found');
   });
 });
