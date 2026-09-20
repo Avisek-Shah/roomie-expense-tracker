@@ -9,7 +9,7 @@ datasource db {
 
 model User {
   id             String    @id @default(cuid())
-  telegramUserId BigInt    @unique
+  telegramUserId String    @unique
   username       String?
   displayName    String?
   expenses       Expense[]
@@ -17,19 +17,21 @@ model User {
 
 model Group {
   id             String    @id @default(cuid())
-  telegramChatId BigInt    @unique
+  telegramChatId String    @unique
   name           String?
   expenses       Expense[]
 }
 
 model Expense {
   id                String   @id @default(cuid())
-  amount            Float
+  amount            Decimal  @db.Decimal(12, 2)
   description       String
   telegramMessageId BigInt
   createdAt         DateTime @default(now())
-  user              User     @relation(fields: [userId], references: [id])
   userId            String
-  group             Group    @relation(fields: [groupId], references: [id])
   groupId           String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  group             Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, telegramMessageId])
 }
