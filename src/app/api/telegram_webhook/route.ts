@@ -1,17 +1,63 @@
-import { Bot, webhookCallback } from "grammy";
+import { Bot, webhookCallback, type Context } from "grammy";
 
-import { Prisma } from "@/generated/prisma/client";
-import { parseExpenseMessage } from "@/lib/parseExpense";
+import { formatReject, HELP_TEXT, SAVED_FALLBACK_TEXT } from "@/lib/messages";
+import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
 
-bot.on("message", async (ctx) => {
-  const text = ctx.message.text;
-  if (!text) return;
+/**
+ * Replies to the message we are handling. A failed reply must never bubble up:
+ * a non-200 response makes Telegram retry the same update indefinitely.
+ */
+async function replySafely(ctx: Context, text: string): Promise<boolean> {
+  try {
+    const replyTo = ctx.msg?.message_id;
+    await ctx.reply(
+      text,
+      replyTo ? { reply_parameters: { message_id: replyTo } } : undefined,
+    );
+    return true;
+  } catch (error) {
+    console.error("Failed to reply:", error);
+    return false;
+  }
+}
 
-  const parsed = parseExpenseMessage(text);
-  if (!parsed) return;
+/**
+ * Confirms a save with 👍. Telegram allows only a fixed set of reaction emoji
+ * and a group can disable reactions, so fall back to a short reply.
+ */
+async function confirmSaved(ctx: Context): Promise<void> {
+  try {
+    await ctx.react("👍");
+    return;
+  } catch (error) {
+    console.error("Failed to react:", error);
+  }
+
+  await replySafely(ctx, SAVED_FALLBACK_TEXT);
+}
+
+// Registered before the text handler so `/help` never reaches the parser.
+bot.command("help", async (ctx) => {
+  await replySafely(ctx, HELP_TEXT);
+});
+
+bot.on("message:text", async (ctx) => {
+  // Only real people in the shared group. A private chat with the bot would
+  // otherwise create a Group row for a chat that is not a room.
+  if (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup") return;
+  if (!ctx.from || ctx.from.is_bot) return;
+
+  const result = parseMessage(ctx.message.text);
+
+  if (result.kind === "ignore") return;
+
+  if (result.kind === "reject") {
+    await replySafely(ctx, formatReject(result.problems));
+    return;
+  }
 
   // Telegram IDs are stored as strings: supergroup chat IDs exceed a 32-bit
   // int, and strings survive JSON serialisation without the BigInt problem.
@@ -23,7 +69,7 @@ bot.on("message", async (ctx) => {
     .filter(Boolean)
     .join(" ");
   const username = ctx.from.username ?? null;
-  const groupName = "title" in ctx.chat ? (ctx.chat.title ?? null) : null;
+  const groupName = ctx.chat.title ?? null;
 
   try {
     const user = await prisma.user.upsert({
@@ -38,42 +84,46 @@ bot.on("message", async (ctx) => {
       update: { name: groupName },
     });
 
-    try {
-      const expense = await prisma.expense.create({
-        data: {
-          // The parser guarantees at most 2 decimal places, so this string is
-          // an exact representation of the amount for the Decimal(12,2) column.
-          amount: parsed.amount.toFixed(2),
-          description: parsed.description,
-          telegramMessageId: BigInt(ctx.message.message_id),
-          // Bucket the expense by when the message was sent, not when we
-          // processed it, so replayed updates land in the right month.
-          createdAt: new Date(ctx.message.date * 1000),
-          userId: user.id,
-          groupId: group.id,
-        },
-      });
+    const saved = await prisma.expense.createMany({
+      data: toExpenseRows(result.items, {
+        userId: user.id,
+        groupId: group.id,
+        telegramMessageId: BigInt(ctx.message.message_id),
+        // Bucket the expense by when the message was sent, not when we
+        // processed it, so replayed updates land in the right month.
+        createdAt: new Date(ctx.message.date * 1000),
+      }),
+      // A redelivered message produces the same (groupId, telegramMessageId,
+      // itemIndex) keys, so the database skips them. This is what used to be a
+      // P2002 try/catch, now handled in one call for all items at once.
+      skipDuplicates: true,
+    });
 
-      console.log("Saved expense:", expense.id, parsed.amount, parsed.description);
-    } catch (error) {
-      // P2002 = unique constraint violated -> this message was already saved.
-      // Telegram redelivers updates it thinks we missed; ignoring the duplicate
-      // and returning 200 is the correct outcome, not an error.
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        console.log("Ignored duplicate delivery of message", ctx.message.message_id);
-        return;
-      }
-
-      throw error;
-    }
+    console.log(`Saved ${saved.count} expense(s) from message ${ctx.message.message_id}`);
   } catch (error) {
-    // Never rethrow: a non-200 response makes Telegram retry this update
-    // indefinitely, so a DB hiccup must not trigger a retry storm.
-    console.error("Failed to save expense:", error);
+    // Never rethrow: a DB hiccup must not trigger a Telegram retry storm.
+    console.error("Failed to save expenses:", error);
+    return;
   }
+
+  await confirmSaved(ctx);
 });
+
+type ExpenseContext = {
+  userId: string;
+  groupId: string;
+  telegramMessageId: bigint;
+  createdAt: Date;
+};
+
+/** Shapes parsed items into Expense rows. `amount` stays a string for Decimal. */
+function toExpenseRows(items: ParsedItem[], context: ExpenseContext) {
+  return items.map((item) => ({
+    amount: item.amount,
+    description: item.description,
+    itemIndex: item.index,
+    ...context,
+  }));
+}
 
 export const POST = webhookCallback(bot, "std/http");

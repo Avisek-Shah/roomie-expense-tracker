@@ -27,11 +27,14 @@ model Expense {
   amount            Decimal  @db.Decimal(12, 2)
   description       String
   telegramMessageId BigInt
+  // 0 for the first item in a message, 1 for the second, and so on. One
+  // message can list several expenses, so the message id alone is not unique.
+  itemIndex         Int      @default(0)
   createdAt         DateTime @default(now())
   userId            String
   groupId           String
   user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   group             Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
 
-  @@unique([groupId, telegramMessageId])
+  @@unique([groupId, telegramMessageId, itemIndex])
 }
