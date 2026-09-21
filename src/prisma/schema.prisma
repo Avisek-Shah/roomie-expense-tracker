@@ -8,18 +8,58 @@ datasource db {
 }
 
 model User {
-  id             String    @id @default(cuid())
-  telegramUserId String    @unique
+  id             String         @id @default(cuid())
+  telegramUserId String         @unique
   username       String?
   displayName    String?
   expenses       Expense[]
+  contributions  Contribution[]
 }
 
 model Group {
-  id             String    @id @default(cuid())
-  telegramChatId String    @unique
+  id             String         @id @default(cuid())
+  telegramChatId String         @unique
   name           String?
+  // Cash in the pot before Roomly's first record; set once by hand.
+  openingBalance Decimal        @default(0) @db.Decimal(12, 2)
   expenses       Expense[]
+  collections    Collection[]
+  contributions  Contribution[]
+}
+
+// One round of collecting, like September's grocery or a gas cylinder.
+model Collection {
+  id                String         @id @default(cuid())
+  groupId           String
+  // Stored lowercase so "Grocery" and "grocery" cannot both exist.
+  label             String
+  // "YYYY-MM" in Asia/Kathmandu: a name for the month, not a timestamp.
+  month             String
+  amountPerPerson   Decimal        @db.Decimal(12, 2)
+  // Only used to recognise a redelivered /collect message.
+  telegramMessageId BigInt?
+  createdAt         DateTime       @default(now())
+  group             Group          @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  contributions     Contribution[]
+
+  @@unique([groupId, month, label])
+}
+
+// One payment toward a collection. Paying in parts adds more rows.
+model Contribution {
+  id                String     @id @default(cuid())
+  groupId           String
+  collectionId      String
+  userId            String
+  amount            Decimal    @db.Decimal(12, 2)
+  paidAt            DateTime   @default(now())
+  // NULL for rows typed by hand; Postgres allows many NULLs in the unique key.
+  telegramMessageId BigInt?
+  group             Group      @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  collection        Collection @relation(fields: [collectionId], references: [id], onDelete: Restrict)
+  user              User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, telegramMessageId])
 }
 
 model Expense {
