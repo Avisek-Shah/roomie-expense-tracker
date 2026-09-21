@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "../generated/prisma/browser";
 import {
   COLLECT_FORMAT,
+  COLLECTION_EDIT_TEXT,
   describeProblem,
   formatCollectionCreated,
   formatCollectionExists,
   formatCommandReject,
+  formatEditNotApplied,
   formatEditReject,
+  formatPaymentRemoved,
   formatPaymentStatus,
+  formatPaymentUpdated,
   formatRemoved,
   formatReject,
   formatUnknownCollection,
@@ -143,6 +147,38 @@ describe("messages: collections and payments", () => {
   it("shows the /collect format for a /collect problem", () => {
     expect(formatCommandReject("empty", COLLECT_FORMAT)).toBe(
       "Nothing was saved. Nothing after the command. Format: /collect <label> <amount each>",
+    );
+  });
+});
+
+describe("messages: edited payments", () => {
+  const grocery = { label: "grocery", month: "2026-09", amountPerPerson: d("1500") };
+
+  it("tells the group how to fix a /paid typo", () => {
+    expect(HELP_TEXT).toContain('Typo in /paid? Edit the message. To remove it, edit it to "cancel".');
+  });
+
+  it("prefixes the new status with Updated", () => {
+    expect(formatPaymentUpdated("D", grocery, d("1200"))).toBe(
+      "Updated: D: grocery (2026-09), 1200 of 1500, 300 still to pay",
+    );
+  });
+
+  it("confirms a removed payment", () => {
+    expect(formatPaymentRemoved(d("1000.00"), "grocery")).toBe(
+      "Removed your payment of 1000 for grocery.",
+    );
+  });
+
+  it("says a bad /paid edit kept the old values", () => {
+    expect(formatEditNotApplied(formatCommandReject("no_amount", PAID_FORMAT))).toBe(
+      "Edit not applied, old values kept.\nNothing was saved. No amount found. Format: /paid <amount> <label>",
+    );
+  });
+
+  it("refuses to change a collection by editing", () => {
+    expect(COLLECTION_EDIT_TEXT).toBe(
+      "Collections can't be changed by editing. Ask the person who runs Roomly to fix it.",
     );
   });
 });

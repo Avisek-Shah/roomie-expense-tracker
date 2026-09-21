@@ -31,7 +31,8 @@ Good to know:
 Collections and payments:
 - One person creates the month's collection (amount is per person): /collect grocery 1500
 - Everyone records their own payment: /paid 1500 grocery   (partial payments add up)
-- Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.`;
+- Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.
+- Typo in /paid? Edit the message. To remove it, edit it to "cancel".`;
 
 /** Sent when the 👍 reaction fails, for example in a group that blocks reactions. */
 export const SAVED_FALLBACK_TEXT = "Saved ✓";
@@ -84,7 +85,11 @@ export function formatRemoved(count: number): string {
  * edit changes nothing, so the group is told the old values still stand.
  */
 export function formatEditReject(problems: Problem[]): string {
-  return `Edit not applied, old values kept.\n${formatReject(problems)}`;
+  return formatEditNotApplied(formatReject(problems));
+}
+
+export function formatEditNotApplied(reply: string): string {
+  return `Edit not applied, old values kept.\n${reply}`;
 }
 
 export const COLLECT_FORMAT = "/collect <label> <amount each>";
@@ -134,6 +139,21 @@ export function formatPaymentStatus(
   if (paid.eq(due)) return `${status}, paid in full`;
   return `${status}, paid in full (${money(paid.minus(due))} extra)`;
 }
+
+export function formatPaymentUpdated(
+  name: string,
+  collection: CollectionSummary,
+  paid: Prisma.Decimal,
+): string {
+  return `Updated: ${formatPaymentStatus(name, collection, paid)}`;
+}
+
+export function formatPaymentRemoved(amount: Prisma.Decimal, label: string): string {
+  return `Removed your payment of ${money(amount)} for ${label}.`;
+}
+
+export const COLLECTION_EDIT_TEXT =
+  "Collections can't be changed by editing. Ask the person who runs Roomly to fix it.";
 
 export function formatUnknownCollection(
   label: string,

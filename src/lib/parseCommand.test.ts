@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCommandArgs } from "./parseCommand";
+import { extractCommand, parseCommandArgs } from "./parseCommand";
 
 describe("parseCommandArgs: accept", () => {
   it.each(["grocery 1500", "1500 grocery"])("reads the amount on either side: %s", (args) => {
@@ -50,5 +50,34 @@ describe("parseCommandArgs: reject", () => {
     [`1500 ${"a".repeat(41)}`, "label_too_long"],
   ])("rejects %j as %s", (args, reason) => {
     expect(parseCommandArgs(args)).toEqual({ ok: false, reason });
+  });
+});
+
+describe("extractCommand", () => {
+  it("splits a command from its arguments", () => {
+    expect(extractCommand("/paid 1500 grocery")).toEqual({ name: "paid", args: "1500 grocery" });
+  });
+
+  it("drops the bot name after @", () => {
+    expect(extractCommand("/paid@roomly_bot 1500 grocery")).toEqual({
+      name: "paid",
+      args: "1500 grocery",
+    });
+  });
+
+  it("returns empty arguments for a bare command", () => {
+    expect(extractCommand("/collect")).toEqual({ name: "collect", args: "" });
+  });
+
+  it("trims the arguments, including a line break after the command", () => {
+    expect(extractCommand("/paid\n 1500 grocery  ")).toEqual({ name: "paid", args: "1500 grocery" });
+  });
+
+  it("keeps the case of the command name, as Telegram commands are case-sensitive", () => {
+    expect(extractCommand("/Paid 1500 grocery")).toEqual({ name: "Paid", args: "1500 grocery" });
+  });
+
+  it.each(["cancel", "200 milk", "", "paid /paid 100 x"])("finds no command in %j", (text) => {
+    expect(extractCommand(text)).toBeNull();
   });
 });

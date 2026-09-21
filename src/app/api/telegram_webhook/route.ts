@@ -5,11 +5,15 @@ import { Prisma } from "@/generated/prisma/client";
 import { monthOf, pickCollection } from "@/lib/collections";
 import {
   COLLECT_FORMAT,
+  COLLECTION_EDIT_TEXT,
   formatCollectionCreated,
   formatCollectionExists,
   formatCommandReject,
+  formatEditNotApplied,
   formatEditReject,
+  formatPaymentRemoved,
   formatPaymentStatus,
+  formatPaymentUpdated,
   formatRemoved,
   formatReject,
   formatUnknownCollection,
@@ -18,19 +22,20 @@ import {
   PAID_FORMAT,
   SAVED_FALLBACK_TEXT,
 } from "@/lib/messages";
-import { parseCommandArgs } from "@/lib/parseCommand";
+import { type Command, extractCommand, parseCommandArgs } from "@/lib/parseCommand";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
 
 type RoomChat = Chat.GroupChat | Chat.SupergroupChat;
+type RoomSender = { chat: RoomChat; from: User };
 
 /**
  * Only real people writing in the shared room count. A private chat with the
  * bot would otherwise create a Group row for a chat that is not a room.
  */
-function roomSenderOf(ctx: Context): { chat: RoomChat; from: User } | null {
+function roomSenderOf(ctx: Context): RoomSender | null {
   const chat = ctx.chat;
   if (!chat || (chat.type !== "group" && chat.type !== "supergroup")) return null;
   if (!ctx.from || ctx.from.is_bot) return null;
@@ -115,19 +120,26 @@ function toExpenseRows(items: ParsedItem[], context: ExpenseContext) {
   }));
 }
 
-async function findPaymentCollection(groupId: string, userId: string, label: string) {
+async function findPaymentCollection(
+  groupId: string,
+  userId: string,
+  label: string,
+  replacingMessageId?: bigint,
+) {
   const collections = await prisma.collection.findMany({
     where: { groupId, label },
-    include: { contributions: { where: { userId }, select: { amount: true } } },
+    include: {
+      contributions: { where: { userId }, select: { amount: true, telegramMessageId: true } },
+    },
   });
 
   return pickCollection(
     collections.map(({ contributions, ...collection }) => ({
       ...collection,
-      paid: contributions.reduce(
-        (total, contribution) => total.plus(contribution.amount),
-        new Prisma.Decimal(0),
-      ),
+      paid: contributions
+        // An edited message's old payment is being replaced, so it must not count.
+        .filter((contribution) => contribution.telegramMessageId !== replacingMessageId)
+        .reduce((total, contribution) => total.plus(contribution.amount), new Prisma.Decimal(0)),
     })),
   );
 }
@@ -269,6 +281,70 @@ bot.on("message:text", async (ctx) => {
   await confirmSaved(ctx);
 });
 
+// Saved payments mirror the edited text too: replaced, kept, or removed.
+async function mirrorPaymentEdit(
+  ctx: Context,
+  sender: RoomSender,
+  message: { message_id: number; date: number },
+  command: Command | null,
+) {
+  const telegramMessageId = BigInt(message.message_id);
+
+  try {
+    if (command?.name !== "paid") {
+      await removeEditedPayment(ctx, sender.chat, telegramMessageId);
+      return;
+    }
+
+    const args = parseCommandArgs(command.args);
+    if (!args.ok) {
+      await replySafely(ctx, formatEditNotApplied(formatCommandReject(args.reason, PAID_FORMAT)));
+      return;
+    }
+
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    // The original send time, never edit_date, as for expenses.
+    const paidAt = new Date(message.date * 1000);
+    const collection = await findPaymentCollection(groupId, userId, args.label, telegramMessageId);
+    if (!collection) {
+      const reply = await unknownCollectionReply(groupId, args.label, paidAt);
+      await replySafely(ctx, formatEditNotApplied(reply));
+      return;
+    }
+
+    // One transaction, so the message is never left without its payment.
+    await prisma.$transaction([
+      prisma.contribution.deleteMany({ where: { groupId, telegramMessageId } }),
+      prisma.contribution.create({
+        data: {
+          groupId,
+          collectionId: collection.id,
+          userId,
+          amount: args.amount,
+          paidAt,
+          telegramMessageId,
+        },
+      }),
+    ]);
+
+    const paid = collection.paid.plus(args.amount);
+    await replySafely(ctx, formatPaymentUpdated(displayNameOf(sender.from), collection, paid));
+  } catch (error) {
+    console.error("Failed to apply payment edit:", error);
+  }
+}
+
+async function removeEditedPayment(ctx: Context, chat: RoomChat, telegramMessageId: bigint) {
+  const payment = await prisma.contribution.findFirst({
+    where: { telegramMessageId, group: { telegramChatId: String(chat.id) } },
+    include: { collection: true },
+  });
+  if (!payment) return;
+
+  await prisma.contribution.delete({ where: { id: payment.id } });
+  await replySafely(ctx, formatPaymentRemoved(payment.amount, payment.collection.label));
+}
+
 /**
  * Telegram sends an edit as its own update. The saved items always mirror the
  * current text of the message, so an edit replaces, removes, or keeps them.
@@ -279,6 +355,12 @@ bot.on("edited_message:text", async (ctx) => {
 
   const message = ctx.editedMessage;
   const telegramMessageId = BigInt(message.message_id);
+
+  const command = extractCommand(message.text);
+  if (command?.name === "collect") await replySafely(ctx, COLLECTION_EDIT_TEXT);
+  await mirrorPaymentEdit(ctx, sender, message, command);
+
+  // A command reads as "ignore" here, so it only clears expenses it no longer holds.
   const result = parseMessage(message.text);
 
   if (result.kind === "reject") {

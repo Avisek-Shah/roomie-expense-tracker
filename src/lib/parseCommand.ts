@@ -25,3 +25,14 @@ export function parseCommandArgs(args: string): CommandArgsResult {
 
   return { ok: true, amount: parsed.amount, label };
 }
+
+export type Command = { name: string; args: string };
+
+// Matches how grammY reads commands: "/name" or "/name@botname" at the very start.
+const COMMAND = /^\/([A-Za-z0-9_]{1,32})(?:@[A-Za-z0-9_]+)?/;
+
+export function extractCommand(text: string): Command | null {
+  const match = COMMAND.exec(text);
+  if (!match) return null;
+  return { name: match[1], args: text.slice(match[0].length).trim() };
+}
