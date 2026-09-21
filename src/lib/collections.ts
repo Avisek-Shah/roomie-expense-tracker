@@ -11,6 +11,17 @@ export function monthOf(date: Date): string {
   return KATHMANDU_MONTH.format(date);
 }
 
+const KATHMANDU_DAY = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kathmandu",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function kathmanduDay(date: Date): string {
+  return KATHMANDU_DAY.format(date);
+}
+
 export type CollectionStanding = {
   month: string;
   amountPerPerson: Prisma.Decimal;

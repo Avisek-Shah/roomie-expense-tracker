@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Prisma } from "../generated/prisma/browser";
-import { monthOf, pickCollection } from "./collections";
+import { kathmanduDay, monthOf, pickCollection } from "./collections";
 
 const d = (value: string) => new Prisma.Decimal(value);
 
@@ -12,6 +12,18 @@ describe("monthOf", () => {
 
   it("moves to the next month at Kathmandu midnight", () => {
     expect(monthOf(new Date("2026-09-30T18:15:00Z"))).toBe("2026-10");
+  });
+});
+
+describe("kathmanduDay", () => {
+  it.each([
+    ["2026-10-01T00:15:00Z", "2026-10-01"],
+    // 05:00 in Kathmandu, while the UTC date is still the day before.
+    ["2026-11-07T23:15:00Z", "2026-11-08"],
+    ["2026-10-01T18:14:59Z", "2026-10-01"],
+    ["2026-10-01T18:15:00Z", "2026-10-02"],
+  ])("reads %s as %s", (utc, day) => {
+    expect(kathmanduDay(new Date(utc))).toBe(day);
   });
 });
 
