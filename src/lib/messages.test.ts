@@ -1,13 +1,23 @@
 import { describe, expect, it } from "vitest";
 
+import { Prisma } from "../generated/prisma/browser";
 import {
+  COLLECT_FORMAT,
   describeProblem,
+  formatCollectionCreated,
+  formatCollectionExists,
+  formatCommandReject,
   formatEditReject,
+  formatPaymentStatus,
   formatRemoved,
   formatReject,
+  formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
+  PAID_FORMAT,
 } from "./messages";
+
+const d = (value: string) => new Prisma.Decimal(value);
 
 describe("messages", () => {
   it("names every outcome in the help text", () => {
@@ -60,5 +70,79 @@ describe("messages", () => {
     const reply = formatEditReject([{ segment: "chicken", reason: "no_amount" }]);
     expect(reply.split("\n")[0]).toBe("Edit not applied, old values kept.");
     expect(reply).toContain('• "chicken": no amount found');
+  });
+});
+
+describe("messages: collections and payments", () => {
+  const grocery = { label: "grocery", month: "2026-09", amountPerPerson: d("1500.00") };
+
+  it("keeps the expense help and adds the commands", () => {
+    expect(HELP_TEXT.startsWith("Roomly: how to add expenses")).toBe(true);
+    expect(HELP_TEXT).toContain("Collections and payments:");
+    expect(HELP_TEXT).toContain("/collect grocery 1500");
+    expect(HELP_TEXT).toContain("/paid 1500 grocery");
+  });
+
+  it("confirms a new collection without trailing zeros", () => {
+    expect(formatCollectionCreated(grocery)).toBe("Created: grocery, 1500 each for 2026-09");
+    expect(formatCollectionCreated({ ...grocery, label: "wifi", amountPerPerson: d("269.50") })).toBe(
+      "Created: wifi, 269.5 each for 2026-09",
+    );
+  });
+
+  it("says an existing collection was left alone", () => {
+    expect(formatCollectionExists(grocery)).toBe(
+      'There\'s already a "grocery" collection for 2026-09 (1500 each). Nothing changed.',
+    );
+  });
+
+  it("shows what is still to pay", () => {
+    expect(formatPaymentStatus("D", grocery, d("1000"))).toBe(
+      "D: grocery (2026-09), 1000 of 1500, 500 still to pay",
+    );
+  });
+
+  it("shows a payment in full", () => {
+    expect(formatPaymentStatus("A", grocery, d("1500"))).toBe(
+      "A: grocery (2026-09), 1500 of 1500, paid in full",
+    );
+  });
+
+  it("shows an over-payment as extra", () => {
+    expect(formatPaymentStatus("A", grocery, d("1600"))).toBe(
+      "A: grocery (2026-09), 1600 of 1500, paid in full (100 extra)",
+    );
+  });
+
+  it("lists this month's collections when the label is unknown", () => {
+    expect(
+      formatUnknownCollection("grocry", "2026-09", [grocery, { label: "wifi", month: "2026-09" }]),
+    ).toBe(
+      'I don\'t see a "grocry" collection. Open collections: grocery (2026-09), wifi (2026-09). To create one: /collect <label> <amount each>',
+    );
+  });
+
+  it("says when the month has no collections at all", () => {
+    expect(formatUnknownCollection("grocery", "2026-10", [])).toBe(
+      "There are no collections for 2026-10 yet. Create one with: /collect <label> <amount each>",
+    );
+  });
+
+  it.each([
+    ["no_amount", "No amount found"],
+    ["no_description", "Missing the collection name"],
+    ["empty", "Nothing after the command"],
+    ["label_too_long", "The name is too long (max 40 characters)"],
+    ["too_many_decimals", "Too many decimal places (max 2 decimals)"],
+  ] as const)("explains %s with the command format", (reason, hint) => {
+    expect(formatCommandReject(reason, PAID_FORMAT)).toBe(
+      `Nothing was saved. ${hint}. Format: /paid <amount> <label>`,
+    );
+  });
+
+  it("shows the /collect format for a /collect problem", () => {
+    expect(formatCommandReject("empty", COLLECT_FORMAT)).toBe(
+      "Nothing was saved. Nothing after the command. Format: /collect <label> <amount each>",
+    );
   });
 });

@@ -1,3 +1,5 @@
+import type { Prisma } from "../generated/prisma/client";
+import { type CommandProblemReason, MAX_LABEL_LENGTH } from "./parseCommand";
 import type { ParsedItem, Problem, ProblemReason } from "./parseMessage";
 
 /**
@@ -24,7 +26,12 @@ Good to know:
 - 👍 on your message = saved. If I reply with a problem, nothing was saved: fix it and send the whole message again.
 - Made a typo? Edit your message and I'll update it. To cancel an expense, edit the message to "cancel". (Deleting a message does not cancel it.)
 - Expenses are dated when you send the message. Words like "aasti" are just notes.
-- Please keep chat out of this group: a message with a single number in it (like "coming in 5 min") is saved as an expense.`;
+- Please keep chat out of this group: a message with a single number in it (like "coming in 5 min") is saved as an expense.
+
+Collections and payments:
+- One person creates the month's collection (amount is per person): /collect grocery 1500
+- Everyone records their own payment: /paid 1500 grocery   (partial payments add up)
+- Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.`;
 
 /** Sent when the 👍 reaction fails, for example in a group that blocks reactions. */
 export const SAVED_FALLBACK_TEXT = "Saved ✓";
@@ -78,4 +85,65 @@ export function formatRemoved(count: number): string {
  */
 export function formatEditReject(problems: Problem[]): string {
   return `Edit not applied, old values kept.\n${formatReject(problems)}`;
+}
+
+export const COLLECT_FORMAT = "/collect <label> <amount each>";
+export const PAID_FORMAT = "/paid <amount> <label>";
+
+// A command has a label, not a description, so some hints read differently.
+const COMMAND_HINTS: Record<CommandProblemReason, string> = {
+  ...PROBLEM_HINTS,
+  no_amount: "no amount found",
+  no_description: "missing the collection name",
+  empty: "nothing after the command",
+  label_too_long: `the name is too long (max ${MAX_LABEL_LENGTH} characters)`,
+};
+
+type CollectionSummary = { label: string; month: string; amountPerPerson: Prisma.Decimal };
+
+// No argument keeps every digit but drops trailing zeros: 1500, 269.5.
+function money(amount: Prisma.Decimal): string {
+  return amount.toFixed();
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function formatCommandReject(reason: CommandProblemReason, format: string): string {
+  return `Nothing was saved. ${capitalize(COMMAND_HINTS[reason])}. Format: ${format}`;
+}
+
+export function formatCollectionCreated(collection: CollectionSummary): string {
+  return `Created: ${collection.label}, ${money(collection.amountPerPerson)} each for ${collection.month}`;
+}
+
+export function formatCollectionExists(collection: CollectionSummary): string {
+  return `There's already a "${collection.label}" collection for ${collection.month} (${money(collection.amountPerPerson)} each). Nothing changed.`;
+}
+
+export function formatPaymentStatus(
+  name: string,
+  collection: CollectionSummary,
+  paid: Prisma.Decimal,
+): string {
+  const due = collection.amountPerPerson;
+  const status = `${name}: ${collection.label} (${collection.month}), ${money(paid)} of ${money(due)}`;
+
+  if (paid.lt(due)) return `${status}, ${money(due.minus(paid))} still to pay`;
+  if (paid.eq(due)) return `${status}, paid in full`;
+  return `${status}, paid in full (${money(paid.minus(due))} extra)`;
+}
+
+export function formatUnknownCollection(
+  label: string,
+  month: string,
+  monthCollections: { label: string; month: string }[],
+): string {
+  if (monthCollections.length === 0) {
+    return `There are no collections for ${month} yet. Create one with: ${COLLECT_FORMAT}`;
+  }
+
+  const open = monthCollections.map((collection) => `${collection.label} (${collection.month})`);
+  return `I don't see a "${label}" collection. Open collections: ${open.join(", ")}. To create one: ${COLLECT_FORMAT}`;
 }

@@ -1,14 +1,24 @@
 import { Bot, webhookCallback, type Context } from "grammy";
 import type { Chat, User } from "grammy/types";
 
+import { Prisma } from "@/generated/prisma/client";
+import { monthOf, pickCollection } from "@/lib/collections";
 import {
+  COLLECT_FORMAT,
+  formatCollectionCreated,
+  formatCollectionExists,
+  formatCommandReject,
   formatEditReject,
+  formatPaymentStatus,
   formatRemoved,
   formatReject,
+  formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
+  PAID_FORMAT,
   SAVED_FALLBACK_TEXT,
 } from "@/lib/messages";
+import { parseCommandArgs } from "@/lib/parseCommand";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
 
@@ -58,6 +68,10 @@ async function confirmSaved(ctx: Context): Promise<void> {
   await replySafely(ctx, SAVED_FALLBACK_TEXT);
 }
 
+function displayNameOf(from: User): string {
+  return [from.first_name, from.last_name].filter(Boolean).join(" ");
+}
+
 /**
  * Creates the User and Group rows if they are new, and refreshes the fields
  * people change: members rename themselves and groups get renamed.
@@ -65,7 +79,7 @@ async function confirmSaved(ctx: Context): Promise<void> {
 async function upsertParticipants(chat: RoomChat, from: User) {
   const telegramUserId = String(from.id);
   const telegramChatId = String(chat.id);
-  const displayName = [from.first_name, from.last_name].filter(Boolean).join(" ");
+  const displayName = displayNameOf(from);
   const username = from.username ?? null;
   const groupName = chat.title ?? null;
 
@@ -101,9 +115,118 @@ function toExpenseRows(items: ParsedItem[], context: ExpenseContext) {
   }));
 }
 
+async function findPaymentCollection(groupId: string, userId: string, label: string) {
+  const collections = await prisma.collection.findMany({
+    where: { groupId, label },
+    include: { contributions: { where: { userId }, select: { amount: true } } },
+  });
+
+  return pickCollection(
+    collections.map(({ contributions, ...collection }) => ({
+      ...collection,
+      paid: contributions.reduce(
+        (total, contribution) => total.plus(contribution.amount),
+        new Prisma.Decimal(0),
+      ),
+    })),
+  );
+}
+
+async function unknownCollectionReply(groupId: string, label: string, sentAt: Date) {
+  const month = monthOf(sentAt);
+  const monthCollections = await prisma.collection.findMany({
+    where: { groupId, month },
+    orderBy: { createdAt: "asc" },
+  });
+  return formatUnknownCollection(label, month, monthCollections);
+}
+
 // Registered before the text handler so `/help` never reaches the parser.
 bot.command("help", async (ctx) => {
   await replySafely(ctx, HELP_TEXT);
+});
+
+bot.command("collect", async (ctx) => {
+  const sender = roomSenderOf(ctx);
+  if (!sender) return;
+
+  const args = parseCommandArgs(ctx.match);
+  if (!args.ok) {
+    await replySafely(ctx, formatCommandReject(args.reason, COLLECT_FORMAT));
+    return;
+  }
+
+  try {
+    const { groupId } = await upsertParticipants(sender.chat, sender.from);
+    const telegramMessageId = BigInt(ctx.msg.message_id);
+    // The send time, so a redelivered message lands in the right month.
+    const month = monthOf(new Date(ctx.msg.date * 1000));
+
+    const [created] = await prisma.collection.createManyAndReturn({
+      data: [
+        { groupId, label: args.label, month, amountPerPerson: args.amount, telegramMessageId },
+      ],
+      skipDuplicates: true,
+    });
+    if (created) {
+      await replySafely(ctx, formatCollectionCreated(created));
+      return;
+    }
+
+    // Never change an existing collection: everyone's dues depend on it.
+    const existing = await prisma.collection.findUniqueOrThrow({
+      where: { groupId_month_label: { groupId, month, label: args.label } },
+    });
+    // This very message created it before: a redelivery, already answered.
+    if (existing.telegramMessageId === telegramMessageId) return;
+    await replySafely(ctx, formatCollectionExists(existing));
+  } catch (error) {
+    // Never rethrow: a DB hiccup must not trigger a Telegram retry storm.
+    console.error("Failed to create collection:", error);
+  }
+});
+
+bot.command("paid", async (ctx) => {
+  const sender = roomSenderOf(ctx);
+  if (!sender) return;
+
+  const args = parseCommandArgs(ctx.match);
+  if (!args.ok) {
+    await replySafely(ctx, formatCommandReject(args.reason, PAID_FORMAT));
+    return;
+  }
+
+  try {
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const paidAt = new Date(ctx.msg.date * 1000);
+
+    const collection = await findPaymentCollection(groupId, userId, args.label);
+    if (!collection) {
+      await replySafely(ctx, await unknownCollectionReply(groupId, args.label, paidAt));
+      return;
+    }
+
+    const { count } = await prisma.contribution.createMany({
+      data: [
+        {
+          groupId,
+          collectionId: collection.id,
+          userId,
+          amount: args.amount,
+          paidAt,
+          telegramMessageId: BigInt(ctx.msg.message_id),
+        },
+      ],
+      skipDuplicates: true,
+    });
+    // A redelivered message: already saved and answered once.
+    if (count === 0) return;
+
+    const paid = collection.paid.plus(args.amount);
+    await replySafely(ctx, formatPaymentStatus(displayNameOf(sender.from), collection, paid));
+  } catch (error) {
+    console.error("Failed to record payment:", error);
+  }
 });
 
 bot.on("message:text", async (ctx) => {
