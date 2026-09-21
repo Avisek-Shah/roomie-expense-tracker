@@ -14,6 +14,7 @@ model User {
   displayName    String?
   expenses       Expense[]
   contributions  Contribution[]
+  swaps          Swap[]
 }
 
 model Group {
@@ -25,6 +26,7 @@ model Group {
   expenses       Expense[]
   collections    Collection[]
   contributions  Contribution[]
+  swaps          Swap[]
 }
 
 // One round of collecting, like September's grocery or a gas cylinder.
@@ -77,4 +79,21 @@ model Expense {
   group             Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
 
   @@unique([groupId, telegramMessageId, itemIndex])
+}
+
+// A fresh item went into use, like a new gas cylinder or rice bag.
+model Swap {
+  id                String   @id @default(cuid())
+  groupId           String
+  userId            String
+  // Stored lowercase so "Gas" and "gas" cannot become two items.
+  item              String
+  // When the message was sent; the purchase date is useless for this.
+  swappedAt         DateTime
+  // NULL for rows typed by hand; Postgres allows many NULLs in the unique key.
+  telegramMessageId BigInt?
+  group             Group    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, telegramMessageId])
 }
