@@ -16,6 +16,8 @@ import {
   formatPaymentUpdated,
   formatRemoved,
   formatReject,
+  formatSwapHint,
+  formatSwapSaved,
   formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
@@ -25,6 +27,7 @@ import {
 import { type Command, extractCommand, parseCommandArgs } from "@/lib/parseCommand";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
+import { parseSwapArgs } from "@/lib/swaps";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
 
@@ -153,6 +156,15 @@ async function unknownCollectionReply(groupId: string, label: string, sentAt: Da
   return formatUnknownCollection(label, month, monthCollections);
 }
 
+async function swapSavedReply(groupId: string, item: string, swappedAt: Date) {
+  const swaps = await prisma.swap.findMany({
+    where: { groupId, item, swappedAt: { lte: swappedAt } },
+    orderBy: { swappedAt: "asc" },
+    select: { swappedAt: true },
+  });
+  return formatSwapSaved(item, swaps.map((swap) => swap.swappedAt));
+}
+
 // Registered before the text handler so `/help` never reaches the parser.
 bot.command("help", async (ctx) => {
   await replySafely(ctx, HELP_TEXT);
@@ -238,6 +250,42 @@ bot.command("paid", async (ctx) => {
     await replySafely(ctx, formatPaymentStatus(displayNameOf(sender.from), collection, paid));
   } catch (error) {
     console.error("Failed to record payment:", error);
+  }
+});
+
+bot.command("new", async (ctx) => {
+  const sender = roomSenderOf(ctx);
+  if (!sender) return;
+
+  const args = parseSwapArgs(ctx.match);
+  if (!args.ok) {
+    await replySafely(ctx, formatSwapHint(args.reason));
+    return;
+  }
+
+  try {
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    // The send time: the day the fresh one went into use.
+    const swappedAt = new Date(ctx.msg.date * 1000);
+
+    const { count } = await prisma.swap.createMany({
+      data: [
+        {
+          item: args.item,
+          swappedAt,
+          telegramMessageId: BigInt(ctx.msg.message_id),
+          groupId,
+          userId,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    // A redelivered message: already saved and answered once.
+    if (count === 0) return;
+
+    await replySafely(ctx, await swapSavedReply(groupId, args.item, swappedAt));
+  } catch (error) {
+    console.error("Failed to record swap:", error);
   }
 });
 

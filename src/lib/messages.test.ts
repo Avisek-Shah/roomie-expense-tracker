@@ -15,6 +15,11 @@ import {
   formatPaymentUpdated,
   formatRemoved,
   formatReject,
+  formatSwapFirst,
+  formatSwapHint,
+  formatSwapLasted,
+  formatSwapSameDay,
+  formatSwapSaved,
   formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
@@ -180,5 +185,67 @@ describe("messages: edited payments", () => {
     expect(COLLECTION_EDIT_TEXT).toBe(
       "Collections can't be changed by editing. Ask the person who runs Roomly to fix it.",
     );
+  });
+});
+
+describe("messages: swaps", () => {
+  const dates = (values: string[]) => values.map((value) => new Date(value));
+
+  it("explains /new in the help text", () => {
+    expect(HELP_TEXT).toContain(
+      "/new <item>: a fresh one went into use today (like /new gas). Send it on the day you start it, not the day you buy it.",
+    );
+  });
+
+  it.each([
+    ["missing", "Use: /new <item>"],
+    ["too_many", "Use one word: /new <item>"],
+    ["no_letter", "The item needs a letter: /new <item>"],
+    ["label_too_long", "The item is too long (max 40 characters): /new <item>"],
+  ] as const)("hints at the format for %s", (reason, hint) => {
+    expect(formatSwapHint(reason)).toBe(hint);
+  });
+
+  it("says the first record was saved", () => {
+    expect(formatSwapFirst("gas")).toBe(
+      "gas: first record saved. Send /new gas again when the next one starts.",
+    );
+  });
+
+  it("uses the singular for one day", () => {
+    expect(formatSwapLasted("gas", 1, "1 Oct", "2 Oct")).toBe(
+      "gas: new one started. The previous one lasted 1 day (1 Oct to 2 Oct).",
+    );
+  });
+
+  it("uses the plural for several days", () => {
+    expect(formatSwapLasted("gas", 38, "1 Oct", "8 Nov")).toBe(
+      "gas: new one started. The previous one lasted 38 days (1 Oct to 8 Nov).",
+    );
+  });
+
+  it("warns about a second swap on the same day", () => {
+    expect(formatSwapSameDay("gas")).toBe(
+      "gas: same day as the previous one. Saved, 0 days. If that was a mistake, edit your message to: cancel",
+    );
+  });
+
+  it("picks the first-record reply for the only swap", () => {
+    expect(formatSwapSaved("gas", dates(["2026-10-01T00:15:00Z"]))).toBe(formatSwapFirst("gas"));
+  });
+
+  it("picks the same-day reply for a gap of 0", () => {
+    expect(formatSwapSaved("gas", dates(["2026-11-08T00:15:00Z", "2026-11-08T03:15:00Z"]))).toBe(
+      formatSwapSameDay("gas"),
+    );
+  });
+
+  it("measures only the last gap, with Kathmandu dates", () => {
+    expect(
+      formatSwapSaved(
+        "gas",
+        dates(["2026-09-01T04:15:00Z", "2026-10-01T00:15:00Z", "2026-11-07T23:15:00Z"]),
+      ),
+    ).toBe("gas: new one started. The previous one lasted 38 days (1 Oct to 8 Nov).");
   });
 });

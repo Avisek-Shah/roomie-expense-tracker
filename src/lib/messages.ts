@@ -1,6 +1,8 @@
 import type { Prisma } from "../generated/prisma/client";
+import { kathmanduDay } from "./collections";
 import { type CommandProblemReason, MAX_LABEL_LENGTH } from "./parseCommand";
 import type { ParsedItem, Problem, ProblemReason } from "./parseMessage";
+import { formatDayMonth, lastedDays, type SwapProblemReason } from "./swaps";
 
 /**
  * Every piece of text the bot sends lives here, so `/help` and the error
@@ -32,7 +34,9 @@ Collections and payments:
 - One person creates the month's collection (amount is per person): /collect grocery 1500
 - Everyone records their own payment: /paid 1500 grocery   (partial payments add up)
 - Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.
-- Typo in /paid? Edit the message. To remove it, edit it to "cancel".`;
+- Typo in /paid? Edit the message. To remove it, edit it to "cancel".
+
+/new <item>: a fresh one went into use today (like /new gas). Send it on the day you start it, not the day you buy it.`;
 
 /** Sent when the 👍 reaction fails, for example in a group that blocks reactions. */
 export const SAVED_FALLBACK_TEXT = "Saved ✓";
@@ -166,4 +170,40 @@ export function formatUnknownCollection(
 
   const open = monthCollections.map((collection) => `${collection.label} (${collection.month})`);
   return `I don't see a "${label}" collection. Open collections: ${open.join(", ")}. To create one: ${COLLECT_FORMAT}`;
+}
+
+export const NEW_FORMAT = "/new <item>";
+
+const SWAP_HINTS: Record<SwapProblemReason, string> = {
+  missing: `Use: ${NEW_FORMAT}`,
+  too_many: `Use one word: ${NEW_FORMAT}`,
+  no_letter: `The item needs a letter: ${NEW_FORMAT}`,
+  label_too_long: `The item is too long (max ${MAX_LABEL_LENGTH} characters): ${NEW_FORMAT}`,
+};
+
+export function formatSwapHint(reason: SwapProblemReason): string {
+  return SWAP_HINTS[reason];
+}
+
+export function formatSwapFirst(item: string): string {
+  return `${item}: first record saved. Send /new ${item} again when the next one starts.`;
+}
+
+export function formatSwapLasted(item: string, days: number, from: string, to: string): string {
+  const lasted = days === 1 ? "1 day" : `${days} days`;
+  return `${item}: new one started. The previous one lasted ${lasted} (${from} to ${to}).`;
+}
+
+export function formatSwapSameDay(item: string): string {
+  return `${item}: same day as the previous one. Saved, 0 days. If that was a mistake, edit your message to: cancel`;
+}
+
+/** The reply for a saved swap. `swapDates` run oldest first and end with this swap. */
+export function formatSwapSaved(item: string, swapDates: Date[]): string {
+  const days = lastedDays(swapDates).at(-1);
+  if (days === undefined) return formatSwapFirst(item);
+  if (days === 0) return formatSwapSameDay(item);
+
+  const [from, to] = swapDates.slice(-2).map((date) => formatDayMonth(kathmanduDay(date)));
+  return formatSwapLasted(item, days, from, to);
 }
