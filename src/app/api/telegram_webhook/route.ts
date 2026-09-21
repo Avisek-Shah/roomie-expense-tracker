@@ -17,7 +17,9 @@ import {
   formatRemoved,
   formatReject,
   formatSwapHint,
+  formatSwapRemoved,
   formatSwapSaved,
+  formatSwapUpdated,
   formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
@@ -393,6 +395,59 @@ async function removeEditedPayment(ctx: Context, chat: RoomChat, telegramMessage
   await replySafely(ctx, formatPaymentRemoved(payment.amount, payment.collection.label));
 }
 
+// A saved swap mirrors the edited text too, like a payment.
+async function mirrorSwapEdit(
+  ctx: Context,
+  sender: RoomSender,
+  message: { message_id: number; date: number },
+  command: Command | null,
+) {
+  const telegramMessageId = BigInt(message.message_id);
+
+  try {
+    if (command?.name !== "new") {
+      await removeEditedSwap(ctx, sender.chat, telegramMessageId);
+      return;
+    }
+
+    const args = parseSwapArgs(command.args);
+    if (!args.ok) {
+      await replySafely(ctx, formatEditNotApplied(formatSwapHint(args.reason)));
+      return;
+    }
+
+    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const swap = await prisma.swap.upsert({
+      where: { groupId_telegramMessageId: { groupId, telegramMessageId } },
+      // Only the item: the owner may have fixed swappedAt by hand.
+      update: { item: args.item },
+      // The original send time, never edit_date, as for payments.
+      create: {
+        item: args.item,
+        swappedAt: new Date(message.date * 1000),
+        telegramMessageId,
+        groupId,
+        userId,
+      },
+    });
+
+    const reply = await swapSavedReply(groupId, swap.item, swap.swappedAt);
+    await replySafely(ctx, formatSwapUpdated(reply));
+  } catch (error) {
+    console.error("Failed to apply swap edit:", error);
+  }
+}
+
+async function removeEditedSwap(ctx: Context, chat: RoomChat, telegramMessageId: bigint) {
+  const swap = await prisma.swap.findFirst({
+    where: { telegramMessageId, group: { telegramChatId: String(chat.id) } },
+  });
+  if (!swap) return;
+
+  await prisma.swap.delete({ where: { id: swap.id } });
+  await replySafely(ctx, formatSwapRemoved(swap.item));
+}
+
 /**
  * Telegram sends an edit as its own update. The saved items always mirror the
  * current text of the message, so an edit replaces, removes, or keeps them.
@@ -407,6 +462,7 @@ bot.on("edited_message:text", async (ctx) => {
   const command = extractCommand(message.text);
   if (command?.name === "collect") await replySafely(ctx, COLLECTION_EDIT_TEXT);
   await mirrorPaymentEdit(ctx, sender, message, command);
+  await mirrorSwapEdit(ctx, sender, message, command);
 
   // A command reads as "ignore" here, so it only clears expenses it no longer holds.
   const result = parseMessage(message.text);

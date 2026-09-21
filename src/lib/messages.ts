@@ -207,3 +207,11 @@ export function formatSwapSaved(item: string, swapDates: Date[]): string {
   const [from, to] = swapDates.slice(-2).map((date) => formatDayMonth(kathmanduDay(date)));
   return formatSwapLasted(item, days, from, to);
 }
+
+export function formatSwapUpdated(reply: string): string {
+  return `Updated: ${reply}`;
+}
+
+export function formatSwapRemoved(item: string): string {
+  return `Removed /new ${item} from that message.`;
+}

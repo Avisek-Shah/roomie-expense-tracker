@@ -18,8 +18,10 @@ import {
   formatSwapFirst,
   formatSwapHint,
   formatSwapLasted,
+  formatSwapRemoved,
   formatSwapSameDay,
   formatSwapSaved,
+  formatSwapUpdated,
   formatUnknownCollection,
   formatUpdated,
   HELP_TEXT,
@@ -247,5 +249,23 @@ describe("messages: swaps", () => {
         dates(["2026-09-01T04:15:00Z", "2026-10-01T00:15:00Z", "2026-11-07T23:15:00Z"]),
       ),
     ).toBe("gas: new one started. The previous one lasted 38 days (1 Oct to 8 Nov).");
+  });
+});
+
+describe("messages: edited swaps", () => {
+  it("prefixes the new reply with Updated", () => {
+    expect(formatSwapUpdated(formatSwapFirst("gas"))).toBe(
+      "Updated: gas: first record saved. Send /new gas again when the next one starts.",
+    );
+  });
+
+  it("confirms a removed swap", () => {
+    expect(formatSwapRemoved("gas")).toBe("Removed /new gas from that message.");
+  });
+
+  it("says a bad /new edit kept the old values", () => {
+    expect(formatEditNotApplied(formatSwapHint("too_many"))).toBe(
+      "Edit not applied, old values kept.\nUse one word: /new <item>",
+    );
   });
 });
