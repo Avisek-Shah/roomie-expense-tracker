@@ -1,5 +1,6 @@
 import { Prisma } from "../../generated/prisma/browser";
 import { monthOf } from "../collections";
+import { dayOneSupplies, supplies, type Supply } from "../mock-data";
 import { shiftMonth } from "../months";
 import type { CollectionRow, ContributionRow, Decimal, ExpenseRow, UserRow } from "./rows";
 
@@ -9,6 +10,7 @@ export type Dataset = {
   users: UserRow[];
   expenses: ExpenseRow[];
   collections: CollectionRow[];
+  supplies: Supply[];
 };
 
 const HOUR_MS = 3_600_000;
@@ -113,13 +115,14 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
     users: [ram, sita, mina, jay],
     expenses: EXPENSES.map(expense),
     collections: collections(PAYMENTS),
+    supplies,
   };
 
   switch (name) {
     case "default":
       return base;
     case "empty":
-      return { openingBalance: d("1000"), users: [], expenses: [], collections: [] };
+      return { openingBalance: d("1000"), users: [], expenses: [], collections: [], supplies: [] };
     case "unpaid":
       return {
         ...base,
@@ -138,6 +141,7 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
         users: [],
         expenses: [],
         collections: collections([]).filter((collection) => CURRENT_MONTH_COLLECTIONS.includes(collection.id)),
+        supplies: dayOneSupplies,
       };
   }
 }

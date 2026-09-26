@@ -18,8 +18,7 @@ export type Supply = {
   icon: TablerIcon;
   since: string;
   day: number;
-  lastLasted: string;
-  lastRange: string;
+  // Newest first; stays empty until the second /new for this item
   history: SupplyRun[];
 };
 
@@ -33,8 +32,6 @@ export const supplies: Supply[] = [
     icon: IconFlame,
     since: "10 Sep",
     day: 12,
-    lastLasted: "38 days",
-    lastRange: "3 Aug → 10 Sep",
     history: [
       { id: "g1", range: "3 Aug → 10 Sep", days: "38 days" },
       { id: "g2", range: "22 Jun → 3 Aug", days: "42 days" },
@@ -47,11 +44,13 @@ export const supplies: Supply[] = [
     icon: IconShoppingBag,
     since: "5 Sep",
     day: 17,
-    lastLasted: "29 days",
-    lastRange: "7 Aug → 5 Sep",
     history: [
       { id: "r1", range: "7 Aug → 5 Sep", days: "29 days" },
       { id: "r2", range: "6 Jul → 7 Aug", days: "32 days" },
     ],
   },
+];
+
+export const dayOneSupplies: Supply[] = [
+  { id: "s1", name: "Gas", icon: IconFlame, since: "21 Sep", day: 1, history: [] },
 ];

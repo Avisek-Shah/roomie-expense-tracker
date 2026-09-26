@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Inter, Noto_Sans_Devanagari } from "next/font/google";
+import { RegisterServiceWorker } from "@/components/roomly/register-service-worker";
 import "./globals.css";
 
 const inter = Inter({
@@ -25,6 +26,12 @@ export const metadata: Metadata = {
     template: "%s · Roomly",
   },
   description: "Room Expense Tracker",
+  applicationName: "Roomly",
+  appleWebApp: {
+    capable: true,
+    title: "Roomly",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
@@ -38,7 +45,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${inter.variable} ${devanagari.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        {children}
+        <RegisterServiceWorker />
+      </body>
     </html>
   );
 }

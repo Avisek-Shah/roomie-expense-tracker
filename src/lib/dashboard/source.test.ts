@@ -53,13 +53,23 @@ describe("default data", () => {
     expect((await source.latestPayments(5)).map((row) => row.id)).toEqual(["p8", "p2", "p4", "p1", "p6"]);
     expect((await source.latestExpenses(5)).map((row) => row.id)).toEqual(["e1", "e2", "e3", "e4", "e5"]);
   });
+
+  it("tracks gas and rice, each with finished runs", async () => {
+    const { source } = await load("default");
+    const supplies = await source.supplies();
+    expect(supplies.map((supply) => [supply.name, supply.history.length])).toEqual([
+      ["Gas", 3],
+      ["Rice", 2],
+    ]);
+  });
 });
 
 describe("preview scenarios", () => {
   it("empty: only the opening balance", async () => {
-    const { members, collections, pot } = await load("empty");
+    const { source, members, collections, pot } = await load("empty");
     expect(members).toEqual([]);
     expect(collections).toEqual([]);
+    expect(await source.supplies()).toEqual([]);
     expect(pot.left.toFixed(2)).toBe("1000.00");
   });
 
@@ -93,6 +103,12 @@ describe("preview scenarios", () => {
     expect(members).toEqual([]);
     expect(await source.collectionsForMonth("2026-09")).toHaveLength(3);
     expect(owed).toEqual([]);
+  });
+
+  it("day-one: gas just started, no finished run yet", async () => {
+    const { source } = await load("day-one");
+    const supplies = await source.supplies();
+    expect(supplies.map((supply) => [supply.name, supply.day, supply.history])).toEqual([["Gas", 1, []]]);
   });
 
   it("error: loading fails", async () => {

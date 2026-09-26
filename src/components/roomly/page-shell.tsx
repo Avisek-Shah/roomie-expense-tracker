@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { HeaderInstallApp } from "@/components/roomly/install-app";
 import { RoomlyLogo } from "@/components/roomly/roomly-logo";
 
 export function PageHeader({
@@ -18,7 +19,10 @@ export function PageHeader({
       <h1 className="sr-only md:not-sr-only md:text-xl md:font-semibold">
         {title}
       </h1>
-      {action && <div className="ml-auto">{action}</div>}
+      <div className="ml-auto flex items-center gap-2">
+        <HeaderInstallApp />
+        {action}
+      </div>
     </header>
   );
 }

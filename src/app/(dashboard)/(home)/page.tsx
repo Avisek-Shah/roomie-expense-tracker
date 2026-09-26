@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   IconCash,
   IconCircleCheck,
+  IconPackage,
   IconReceipt,
   IconWallet,
 } from "@tabler/icons-react";
@@ -49,7 +50,7 @@ import {
   type PaymentView,
 } from "@/lib/dashboard/views";
 import { formatTime } from "@/lib/format";
-import { supplies } from "@/lib/mock-data";
+import type { Supply } from "@/lib/mock-data";
 
 const LATEST_LIMIT = 5;
 
@@ -57,13 +58,14 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const { preview } = await searchParams;
   const now = new Date();
   const source = await dashboardSource(preview, now);
-  const [totals, members, collections, latestExpenses, latestPayments] =
+  const [totals, members, collections, latestExpenses, latestPayments, supplies] =
     await Promise.all([
       source.potTotals(),
       source.members(),
       source.allCollections(),
       source.latestExpenses(LATEST_LIMIT),
       source.latestPayments(LATEST_LIMIT),
+      source.supplies(),
     ]);
   const pot = potView(potSummary(totals, members.length));
   const owed = stillOwed(collections, members).map(owedView);
@@ -91,7 +93,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               payments={latestPayments.map((row) => paymentView(row, now))}
             />
           </div>
-          <SuppliesStrip className="md:col-span-2" />
+          <SuppliesStrip supplies={supplies} className="md:col-span-2" />
         </div>
         <p aria-live="polite" className="text-sm text-muted-foreground">
           Updated {formatTime(now)}
@@ -226,7 +228,13 @@ function LatestPaymentsCard({ payments }: { payments: PaymentView[] }) {
   );
 }
 
-function SuppliesStrip({ className }: { className?: string }) {
+function SuppliesStrip({
+  supplies,
+  className,
+}: {
+  supplies: Supply[];
+  className?: string;
+}) {
   return (
     <Card className={className}>
       <CardHeader>
@@ -236,21 +244,38 @@ function SuppliesStrip({ className }: { className?: string }) {
         </CardAction>
       </CardHeader>
       <CardContent>
-        <ItemGroup className="grid gap-3 sm:grid-cols-2">
-          {supplies.map(({ id, name, icon: Icon, day, lastLasted }) => (
-            <Item key={id} role="listitem" variant="muted">
-              <ItemMedia variant="icon">
-                <Icon />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>
-                  {name}: day {day}
-                </ItemTitle>
-                <ItemDescription>Last one {lastLasted}</ItemDescription>
-              </ItemContent>
-            </Item>
-          ))}
-        </ItemGroup>
+        {supplies.length === 0 ? (
+          <Empty className="p-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <IconPackage />
+              </EmptyMedia>
+              <EmptyTitle>Nothing tracked yet</EmptyTitle>
+              <EmptyDescription>
+                Send <BotCommand>/new gas</BotCommand> when a fresh cylinder
+                goes into use.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ItemGroup className="grid gap-3 sm:grid-cols-2">
+            {supplies.map(({ id, name, icon: Icon, day, history: [last] }) => (
+              <Item key={id} role="listitem" variant="muted">
+                <ItemMedia variant="icon">
+                  <Icon />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
+                    {name}: day {day}
+                  </ItemTitle>
+                  <ItemDescription>
+                    {last ? `Last one ${last.days}` : "First one tracked"}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            ))}
+          </ItemGroup>
+        )}
       </CardContent>
     </Card>
   );

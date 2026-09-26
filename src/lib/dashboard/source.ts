@@ -1,3 +1,4 @@
+import type { Supply } from "../mock-data";
 import { buildDataset, type Dataset } from "./fixtures";
 import type { CollectionRow, ExpenseRow, PaymentRow, PotTotals, UserRow } from "./rows";
 import { deriveMembers, sum } from "./standings";
@@ -11,6 +12,8 @@ export type DashboardSource = {
   expensesBetween(start: Date, end: Date): Promise<ExpenseRow[]>;
   latestPayments(limit: number): Promise<PaymentRow[]>;
   paymentsForMonth(month: string): Promise<PaymentRow[]>;
+  // Pre-formatted mock until Supplies moves to Swap rows
+  supplies(): Promise<Supply[]>;
 };
 
 const SCENARIOS = ["default", "empty", "unpaid", "settled", "low", "overspent", "day-one", "slow", "error"] as const;
@@ -78,6 +81,9 @@ function mockSource(data: Dataset): DashboardSource {
         payments.filter((payment) => payment.collection.month === month),
         (payment) => payment.paidAt,
       );
+    },
+    async supplies() {
+      return data.supplies;
     },
   };
 }

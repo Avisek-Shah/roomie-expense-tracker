@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarHeader,
@@ -12,6 +13,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { SidebarInstallApp } from "@/components/roomly/install-app";
 import { RoomlyLogo } from "@/components/roomly/roomly-logo";
 import { isActivePath, navItems } from "@/components/roomly/nav-items";
 
@@ -60,6 +62,9 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarInstallApp />
+      </SidebarFooter>
     </Sidebar>
   );
 }
