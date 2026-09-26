@@ -115,7 +115,7 @@ function money(amount: Prisma.Decimal): string {
   return amount.toFixed();
 }
 
-function capitalize(text: string): string {
+export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

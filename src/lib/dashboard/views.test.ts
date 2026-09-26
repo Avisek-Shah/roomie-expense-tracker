@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+
+import { Prisma } from "../../generated/prisma/browser";
+import type { CollectionRow, ExpenseRow, UserRow } from "./rows";
+import { potSummary } from "./standings";
+import { collectionView, earlierOwedLine, groupExpensesByDay, potView } from "./views";
+
+const d = (value: string) => new Prisma.Decimal(value);
+const now = new Date("2026-09-24T04:57:00.000Z");
+const user = (id: string, name: string): UserRow => ({ id, displayName: name, username: null });
+const [jay, mina, ram, sita] = [user("u4", "Jay"), user("u3", "Mina"), user("u1", "Ram"), user("u2", "Sita")];
+const members = [jay, mina, ram, sita];
+const totals = (opening: string, paidIn: string, spent: string) => ({
+  openingBalance: d(opening),
+  paidIn: d(paidIn),
+  spent: d(spent),
+});
+
+describe("collectionView", () => {
+  const wifi: CollectionRow = {
+    id: "c2",
+    label: "wifi",
+    month: "2026-09",
+    amountPerPerson: d("1500"),
+    contributions: [
+      { id: "p8", userId: "u4", amount: d("1700"), paidAt: new Date("2026-09-22T03:00:00.000Z") },
+      { id: "p7", userId: "u3", amount: d("1500"), paidAt: new Date("2026-09-16T10:00:00.000Z") },
+      { id: "p6", userId: "u2", amount: d("1500"), paidAt: new Date("2026-09-17T13:27:00.000Z") },
+    ],
+  };
+
+  it("builds the card", () => {
+    expect(collectionView(wifi, members)).toEqual({
+      id: "c2",
+      name: "Wifi",
+      each: "Rs 1,500.00 each",
+      paidCount: 3,
+      memberCount: 4,
+      collected: "Rs 4,700.00",
+      target: "Rs 6,000.00",
+      members: [
+        { id: "u4", name: "Jay", initials: "J", status: "extra", note: "Rs 200.00 extra · last paid 22 Sep" },
+        { id: "u3", name: "Mina", initials: "M", status: "paid", note: "Paid 16 Sep" },
+        { id: "u1", name: "Ram", initials: "R", status: "owes", note: "Owes Rs 1,500.00" },
+        { id: "u2", name: "Sita", initials: "S", status: "paid", note: "Paid 17 Sep" },
+      ],
+    });
+  });
+
+  it("notes a part payment", () => {
+    const grocery: CollectionRow = {
+      id: "c1",
+      label: "grocery",
+      month: "2026-09",
+      amountPerPerson: d("5000"),
+      contributions: [
+        { id: "p3", userId: "u3", amount: d("2000"), paidAt: new Date("2026-09-12T04:00:00.000Z") },
+        { id: "p4", userId: "u3", amount: d("1000"), paidAt: new Date("2026-09-19T12:45:00.000Z") },
+      ],
+    };
+    expect(collectionView(grocery, [mina]).members[0].note).toBe("Rs 3,000.00 of Rs 5,000.00 · last paid 19 Sep");
+  });
+
+  it("has an empty roster before anyone posts", () => {
+    const view = collectionView(wifi, []);
+    expect(view.members).toEqual([]);
+    expect(view.target).toBe("Rs 0.00");
+  });
+});
+
+describe("groupExpensesByDay", () => {
+  const expense = (id: string, createdAt: string): ExpenseRow => ({
+    id,
+    description: "milk",
+    amount: d("200"),
+    createdAt: new Date(createdAt),
+    user: ram,
+  });
+
+  it("groups newest-first rows under Kathmandu day labels", () => {
+    const days = groupExpensesByDay(
+      [
+        expense("e1", "2026-09-24T02:25:00.000Z"),
+        expense("e2", "2026-09-24T01:47:00.000Z"),
+        expense("e3", "2026-09-23T12:57:00.000Z"),
+        expense("e6", "2026-09-20T03:30:00.000Z"),
+      ],
+      now,
+    );
+    expect(days.map((day) => [day.label, day.expenses.map((row) => row.id)])).toEqual([
+      ["Today", ["e1", "e2"]],
+      ["Yesterday", ["e3"]],
+      ["Sun 20 Sep", ["e6"]],
+    ]);
+    expect(days[0].expenses[0]).toMatchObject({ who: "Ram", time: "8:10 AM", at: "Today 8:10 AM", amount: "Rs 200.00" });
+  });
+});
+
+describe("potView", () => {
+  it("shows what is left and how it adds up", () => {
+    expect(potView(potSummary(totals("1000", "24700", "22460"), 4))).toEqual({
+      left: "Rs 3,240.00",
+      overBy: null,
+      opening: "Rs 1,000.00",
+      paidIn: "Rs 24,700.00",
+      spent: "Rs 22,460.00",
+      overspent: null,
+    });
+  });
+
+  it("shows the overspend and the command to cover it", () => {
+    expect(potView(potSummary(totals("1000", "20000", "22800"), 4))).toMatchObject({
+      left: null,
+      overBy: "Rs 1,800.00",
+      overspent: { each: "Rs 450.00", command: "/collect extra 450" },
+    });
+  });
+});
+
+describe("earlierOwedLine", () => {
+  it("names the person, amount, collection and month", () => {
+    expect(earlierOwedLine({ user: ram, label: "wifi", month: "2026-08", amount: d("269.5") })).toBe(
+      "Ram still owes Rs 269.50 for Wifi (August 2026).",
+    );
+  });
+});

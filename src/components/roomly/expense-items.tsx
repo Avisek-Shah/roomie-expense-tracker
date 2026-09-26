@@ -8,13 +8,13 @@ import {
   ItemSeparator,
   ItemTitle,
 } from "@/components/ui/item";
-import type { Expense } from "@/lib/mock-data";
+import type { ExpenseView } from "@/lib/dashboard/views";
 
 export function ExpenseItems({
   expenses,
   timeOnly = false,
 }: {
-  expenses: Expense[];
+  expenses: ExpenseView[];
   // Day-grouped lists already show the day in the heading
   timeOnly?: boolean;
 }) {

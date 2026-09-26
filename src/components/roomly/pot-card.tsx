@@ -10,17 +10,15 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { BotCommand } from "@/components/roomly/bot-command";
-import type { Pot } from "@/lib/mock-data";
+import type { PotView } from "@/lib/dashboard/views";
 
-export function PotCard({ pot }: { pot: Pot }) {
-  const over = pot.overBudget;
-
+export function PotCard({ pot }: { pot: PotView }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Pot left</CardTitle>
         <CardAction>
-          {over ? (
+          {pot.overBy ? (
             <Badge variant="destructive">
               <IconAlertTriangle data-icon="inline-start" />
               Over budget
@@ -34,9 +32,9 @@ export function PotCard({ pot }: { pot: Pot }) {
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {over ? (
+        {pot.overBy ? (
           <p className="text-3xl font-semibold text-destructive tabular-nums">
-            Over by {over.overBy}
+            Over by {pot.overBy}
           </p>
         ) : (
           <p className="text-3xl font-semibold text-success tabular-nums">

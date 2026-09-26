@@ -1,0 +1,134 @@
+import { kathmanduDay } from "../collections";
+import { displayName, formatDayLabel, formatMoney, formatTime, formatWhen, initials } from "../format";
+import { capitalize } from "../messages";
+import { monthName } from "../months";
+import { formatDayMonth } from "../swaps";
+import type { CollectionRow, ExpenseRow, PaymentRow, UserRow } from "./rows";
+import {
+  collectionShares,
+  sum,
+  type MemberShare,
+  type OwedShare,
+  type PotSummary,
+  type ShareStatus,
+} from "./standings";
+
+export type ExpenseView = { id: string; what: string; who: string; at: string; time: string; amount: string };
+export type ExpenseDayView = { label: string; expenses: ExpenseView[] };
+export type PaymentView = { id: string; who: string; collection: string; when: string; amount: string };
+export type OwedView = { id: string; name: string; initials: string; label: string; amount: string };
+export type MemberView = { id: string; name: string; initials: string; status: ShareStatus; note: string };
+export type CollectionView = {
+  id: string;
+  name: string;
+  each: string;
+  paidCount: number;
+  memberCount: number;
+  collected: string;
+  target: string;
+  members: MemberView[];
+};
+export type PotView = {
+  left: string | null;
+  overBy: string | null;
+  opening: string;
+  paidIn: string;
+  spent: string;
+  overspent: { each: string; command: string } | null;
+};
+
+export function countLabel(count: number): string {
+  return count === 1 ? "1 item" : `${count} items`;
+}
+
+export function expenseView(row: ExpenseRow, now: Date): ExpenseView {
+  return {
+    id: row.id,
+    what: row.description,
+    who: displayName(row.user),
+    at: formatWhen(row.createdAt, now),
+    time: formatTime(row.createdAt),
+    amount: formatMoney(row.amount),
+  };
+}
+
+// Rows arrive newest first, so one day's rows are already together
+export function groupExpensesByDay(rows: ExpenseRow[], now: Date): ExpenseDayView[] {
+  const days: ExpenseDayView[] = [];
+  for (const row of rows) {
+    const label = formatDayLabel(row.createdAt, now);
+    const day = days.at(-1);
+    if (day?.label === label) day.expenses.push(expenseView(row, now));
+    else days.push({ label, expenses: [expenseView(row, now)] });
+  }
+  return days;
+}
+
+export function paymentView(row: PaymentRow, now: Date): PaymentView {
+  return {
+    id: row.id,
+    who: displayName(row.user),
+    collection: capitalize(row.collection.label),
+    when: formatWhen(row.paidAt, now),
+    amount: formatMoney(row.amount),
+  };
+}
+
+export function owedView(share: OwedShare): OwedView {
+  const name = displayName(share.user);
+  return {
+    id: `${share.user.id}-${share.month}-${share.label}`,
+    name,
+    initials: initials(name),
+    label: `${capitalize(share.label)} · ${monthName(share.month)}`,
+    amount: formatMoney(share.amount),
+  };
+}
+
+export function earlierOwedLine(share: OwedShare): string {
+  return `${displayName(share.user)} still owes ${formatMoney(share.amount)} for ${capitalize(share.label)} (${monthName(share.month)}).`;
+}
+
+function memberNote(share: MemberShare): string {
+  const lastPaid = share.lastPaidAt ? formatDayMonth(kathmanduDay(share.lastPaidAt)) : "";
+  switch (share.status) {
+    case "paid":
+      return `Paid ${lastPaid}`;
+    case "partial":
+      return `${formatMoney(share.paid)} of ${formatMoney(share.due)} · last paid ${lastPaid}`;
+    case "extra":
+      return `${formatMoney(share.paid.minus(share.due))} extra · last paid ${lastPaid}`;
+    case "owes":
+      return `Owes ${formatMoney(share.due)}`;
+  }
+}
+
+export function collectionView(row: CollectionRow, members: UserRow[]): CollectionView {
+  const shares = collectionShares(row, members);
+  return {
+    id: row.id,
+    name: capitalize(row.label),
+    each: `${formatMoney(row.amountPerPerson)} each`,
+    paidCount: shares.filter((share) => share.status === "paid" || share.status === "extra").length,
+    memberCount: members.length,
+    collected: formatMoney(sum(row.contributions.map((contribution) => contribution.amount))),
+    target: formatMoney(row.amountPerPerson.times(members.length)),
+    members: shares.map((share) => {
+      const name = displayName(share.user);
+      return { id: share.user.id, name, initials: initials(name), status: share.status, note: memberNote(share) };
+    }),
+  };
+}
+
+export function potView(pot: PotSummary): PotView {
+  return {
+    left: pot.shortBy ? null : formatMoney(pot.left),
+    overBy: pot.shortBy ? formatMoney(pot.shortBy) : null,
+    opening: formatMoney(pot.openingBalance),
+    paidIn: formatMoney(pot.paidIn),
+    spent: formatMoney(pot.spent),
+    overspent: pot.collectEach
+      ? { each: formatMoney(pot.collectEach), command: `/collect extra ${pot.collectEach.toFixed(0)}` }
+      : null,
+  };
+}

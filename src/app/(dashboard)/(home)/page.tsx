@@ -1,8 +1,8 @@
 import Link from "next/link";
 import {
+  IconCash,
   IconCircleCheck,
   IconReceipt,
-  IconRefresh,
   IconWallet,
 } from "@tabler/icons-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -36,55 +36,78 @@ import { ExpenseItems } from "@/components/roomly/expense-items";
 import { PageBody, PageHeader } from "@/components/roomly/page-shell";
 import { PaymentItems } from "@/components/roomly/payment-items";
 import { OverBudgetAlert, PotCard } from "@/components/roomly/pot-card";
+import { RefreshButton } from "@/components/roomly/refresh-button";
+import { dashboardSource } from "@/lib/dashboard/source";
+import { potSummary, stillOwed } from "@/lib/dashboard/standings";
 import {
-  latestExpenses,
-  payments,
-  pot,
-  stillOwed,
-  supplies,
-  updatedAt,
-  type Owed,
-} from "@/lib/mock-data";
+  expenseView,
+  owedView,
+  paymentView,
+  potView,
+  type ExpenseView,
+  type OwedView,
+  type PaymentView,
+} from "@/lib/dashboard/views";
+import { formatTime } from "@/lib/format";
+import { supplies } from "@/lib/mock-data";
 
-export default function HomePage() {
+const LATEST_LIMIT = 5;
+
+export default async function HomePage({ searchParams }: PageProps<"/">) {
+  const { preview } = await searchParams;
+  const now = new Date();
+  const source = await dashboardSource(preview, now);
+  const [totals, members, collections, latestExpenses, latestPayments] =
+    await Promise.all([
+      source.potTotals(),
+      source.members(),
+      source.allCollections(),
+      source.latestExpenses(LATEST_LIMIT),
+      source.latestPayments(LATEST_LIMIT),
+    ]);
+  const pot = potView(potSummary(totals, members.length));
+  const owed = stillOwed(collections, members).map(owedView);
+
   return (
     <>
-      <PageHeader
-        title="Home"
-        action={
-          <Button variant="outline" size="lg">
-            <IconRefresh data-icon="inline-start" />
-            Refresh
-          </Button>
-        }
-      />
+      <PageHeader title="Home" action={<RefreshButton />} />
       <PageBody>
         <div className="grid gap-3 md:grid-cols-2 md:gap-4">
           <div className="flex flex-col gap-3 md:gap-4">
             <PotCard pot={pot} />
-            {pot.overBudget && (
+            {pot.overspent && (
               <OverBudgetAlert
-                each={pot.overBudget.each}
-                command={pot.overBudget.command}
+                each={pot.overspent.each}
+                command={pot.overspent.command}
               />
             )}
-            <StillOwedCard owed={stillOwed} />
+            <StillOwedCard hasCollections={collections.length > 0} owed={owed} />
           </div>
           <div className="flex flex-col gap-3 md:gap-4">
-            <LatestExpensesCard />
-            <LatestPaymentsCard />
+            <LatestExpensesCard
+              expenses={latestExpenses.map((row) => expenseView(row, now))}
+            />
+            <LatestPaymentsCard
+              payments={latestPayments.map((row) => paymentView(row, now))}
+            />
           </div>
           <SuppliesStrip className="md:col-span-2" />
         </div>
         <p aria-live="polite" className="text-sm text-muted-foreground">
-          Updated {updatedAt}
+          Updated {formatTime(now)}
         </p>
       </PageBody>
     </>
   );
 }
 
-function StillOwedCard({ owed }: { owed: Owed[] }) {
+function StillOwedCard({
+  hasCollections,
+  owed,
+}: {
+  hasCollections: boolean;
+  owed: OwedView[];
+}) {
   return (
     <Card>
       <CardHeader>
@@ -92,13 +115,27 @@ function StillOwedCard({ owed }: { owed: Owed[] }) {
         <CardDescription>Unpaid shares from every month</CardDescription>
       </CardHeader>
       <CardContent>
-        {owed.length === 0 ? (
+        {!hasCollections ? (
+          <Empty className="p-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <IconWallet />
+              </EmptyMedia>
+              <EmptyTitle>No collections yet</EmptyTitle>
+              <EmptyDescription>
+                Start one in the group:{" "}
+                <BotCommand>/collect grocery 1500</BotCommand>
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : owed.length === 0 ? (
           <Item variant="muted">
             <ItemMedia variant="icon">
-              <IconCircleCheck />
+              <IconCircleCheck className="text-success" />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>Everyone is paid up</ItemTitle>
+              <ItemTitle>All settled</ItemTitle>
+              <ItemDescription>No unpaid shares right now.</ItemDescription>
             </ItemContent>
           </Item>
         ) : (
@@ -128,7 +165,7 @@ function StillOwedCard({ owed }: { owed: Owed[] }) {
   );
 }
 
-function LatestExpensesCard() {
+function LatestExpensesCard({ expenses }: { expenses: ExpenseView[] }) {
   return (
     <Card>
       <CardHeader>
@@ -138,7 +175,7 @@ function LatestExpensesCard() {
         </CardAction>
       </CardHeader>
       <CardContent>
-        {latestExpenses.length === 0 ? (
+        {expenses.length === 0 ? (
           <Empty className="p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -151,16 +188,14 @@ function LatestExpensesCard() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <ExpenseItems expenses={latestExpenses} />
+          <ExpenseItems expenses={expenses} />
         )}
       </CardContent>
     </Card>
   );
 }
 
-function LatestPaymentsCard() {
-  const latestPayments = payments.slice(0, 5);
-
+function LatestPaymentsCard({ payments }: { payments: PaymentView[] }) {
   return (
     <Card>
       <CardHeader>
@@ -170,11 +205,11 @@ function LatestPaymentsCard() {
         </CardAction>
       </CardHeader>
       <CardContent>
-        {latestPayments.length === 0 ? (
+        {payments.length === 0 ? (
           <Empty className="p-0">
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <IconWallet />
+                <IconCash />
               </EmptyMedia>
               <EmptyTitle>No payments yet</EmptyTitle>
               <EmptyDescription>
@@ -184,7 +219,7 @@ function LatestPaymentsCard() {
             </EmptyHeader>
           </Empty>
         ) : (
-          <PaymentItems payments={latestPayments} />
+          <PaymentItems payments={payments} />
         )}
       </CardContent>
     </Card>
