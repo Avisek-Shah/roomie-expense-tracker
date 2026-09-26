@@ -15,6 +15,7 @@ import {
 
 export type ExpenseView = { id: string; what: string; who: string; at: string; time: string; amount: string };
 export type ExpenseDayView = { label: string; expenses: ExpenseView[] };
+export type MemberSpendView = { id: string; name: string; initials: string; total: string; share: string; count: string };
 export type PaymentView = { id: string; who: string; collection: string; when: string; amount: string };
 export type OwedView = { id: string; name: string; initials: string; label: string; amount: string };
 export type MemberView = { id: string; name: string; initials: string; status: ShareStatus; note: string };
@@ -62,6 +63,31 @@ export function groupExpensesByDay(rows: ExpenseRow[], now: Date): ExpenseDayVie
     else days.push({ label, expenses: [expenseView(row, now)] });
   }
   return days;
+}
+
+// Members who spent nothing still get a row, so the whole room shows
+export function memberSpendViews(rows: ExpenseRow[], members: UserRow[]): MemberSpendView[] {
+  const byUser = new Map(members.map((user) => [user.id, { user, rows: [] as ExpenseRow[] }]));
+  for (const row of rows) {
+    const entry = byUser.get(row.user.id) ?? { user: row.user, rows: [] };
+    entry.rows.push(row);
+    byUser.set(row.user.id, entry);
+  }
+  const grandTotal = sum(rows.map((row) => row.amount));
+  return [...byUser.values()]
+    .map(({ user, rows: userRows }) => ({ user, count: userRows.length, total: sum(userRows.map((row) => row.amount)) }))
+    .sort((a, b) => b.total.comparedTo(a.total))
+    .map(({ user, count, total }) => {
+      const name = displayName(user);
+      return {
+        id: user.id,
+        name,
+        initials: initials(name),
+        total: formatMoney(total),
+        share: grandTotal.isZero() ? "0%" : `${total.div(grandTotal).times(100).toFixed(0)}%`,
+        count: countLabel(count),
+      };
+    });
 }
 
 export function paymentView(row: PaymentRow, now: Date): PaymentView {

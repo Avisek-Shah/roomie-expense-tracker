@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { monthRange } from "../months";
 import { dashboardSource, resolveScenario } from "./source";
 import { potSummary, stillOwed } from "./standings";
 
@@ -36,11 +37,15 @@ describe("default data", () => {
 
   it("splits rows by Kathmandu month", async () => {
     const { source } = await load("default");
-    expect((await source.expensesForMonth("2026-09")).map((row) => row.id)).toEqual([
+    const expensesIn = (month: string) => {
+      const { start, end } = monthRange(month);
+      return source.expensesBetween(start, end);
+    };
+    expect((await expensesIn("2026-09")).map((row) => row.id)).toEqual([
       "e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9",
     ]);
-    expect(await source.expensesForMonth("2026-08")).toHaveLength(4);
-    expect(await source.expensesForMonth("2026-06")).toEqual([]);
+    expect(await expensesIn("2026-08")).toHaveLength(4);
+    expect(await expensesIn("2026-06")).toEqual([]);
     expect(await source.collectionsForMonth("2026-09")).toHaveLength(3);
     expect((await source.paymentsForMonth("2026-09")).map((row) => row.id)).toEqual([
       "p8", "p2", "p4", "p1", "p6", "p7", "p3", "p5", "p11", "p9", "p10", "p12",

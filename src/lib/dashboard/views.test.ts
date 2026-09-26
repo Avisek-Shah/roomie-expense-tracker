@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Prisma } from "../../generated/prisma/browser";
 import type { CollectionRow, ExpenseRow, UserRow } from "./rows";
 import { potSummary } from "./standings";
-import { collectionView, earlierOwedLine, groupExpensesByDay, potView } from "./views";
+import { collectionView, earlierOwedLine, groupExpensesByDay, memberSpendViews, potView } from "./views";
 
 const d = (value: string) => new Prisma.Decimal(value);
 const now = new Date("2026-09-24T04:57:00.000Z");
@@ -122,5 +122,29 @@ describe("earlierOwedLine", () => {
     expect(earlierOwedLine({ user: ram, label: "wifi", month: "2026-08", amount: d("269.5") })).toBe(
       "Ram still owes Rs 269.50 for Wifi (August 2026).",
     );
+  });
+});
+
+describe("memberSpendViews", () => {
+  const spend = (id: string, who: UserRow, amount: string): ExpenseRow => ({
+    id,
+    user: who,
+    description: "item",
+    amount: d(amount),
+    createdAt: now,
+  });
+
+  it("totals each member, biggest spender first", () => {
+    const rows = [spend("e1", ram, "200"), spend("e2", jay, "2150"), spend("e3", ram, "450"), spend("e4", sita, "0.50")];
+    expect(memberSpendViews(rows, members)).toEqual([
+      { id: "u4", name: "Jay", initials: "J", total: "Rs 2,150.00", share: "77%", count: "1 item" },
+      { id: "u1", name: "Ram", initials: "R", total: "Rs 650.00", share: "23%", count: "2 items" },
+      { id: "u2", name: "Sita", initials: "S", total: "Rs 0.50", share: "0%", count: "1 item" },
+      { id: "u3", name: "Mina", initials: "M", total: "Rs 0.00", share: "0%", count: "0 items" },
+    ]);
+  });
+
+  it("shows members at zero when nobody spent", () => {
+    expect(memberSpendViews([], [jay]).map((view) => [view.total, view.share])).toEqual([["Rs 0.00", "0%"]]);
   });
 });

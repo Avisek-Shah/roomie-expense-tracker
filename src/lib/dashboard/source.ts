@@ -1,4 +1,3 @@
-import { monthRange } from "../months";
 import { buildDataset, type Dataset } from "./fixtures";
 import type { CollectionRow, ExpenseRow, PaymentRow, PotTotals, UserRow } from "./rows";
 import { deriveMembers, sum } from "./standings";
@@ -9,7 +8,7 @@ export type DashboardSource = {
   allCollections(): Promise<CollectionRow[]>;
   collectionsForMonth(month: string): Promise<CollectionRow[]>;
   latestExpenses(limit: number): Promise<ExpenseRow[]>;
-  expensesForMonth(month: string): Promise<ExpenseRow[]>;
+  expensesBetween(start: Date, end: Date): Promise<ExpenseRow[]>;
   latestPayments(limit: number): Promise<PaymentRow[]>;
   paymentsForMonth(month: string): Promise<PaymentRow[]>;
 };
@@ -67,10 +66,9 @@ function mockSource(data: Dataset): DashboardSource {
     async latestExpenses(limit) {
       return newestFirst(data.expenses, (expense) => expense.createdAt).slice(0, limit);
     },
-    async expensesForMonth(month) {
-      const { start, end } = monthRange(month);
-      const inMonth = data.expenses.filter((expense) => expense.createdAt >= start && expense.createdAt < end);
-      return newestFirst(inMonth, (expense) => expense.createdAt);
+    async expensesBetween(start, end) {
+      const inRange = data.expenses.filter((expense) => expense.createdAt >= start && expense.createdAt < end);
+      return newestFirst(inRange, (expense) => expense.createdAt);
     },
     async latestPayments(limit) {
       return newestFirst(payments, (payment) => payment.paidAt).slice(0, limit);
