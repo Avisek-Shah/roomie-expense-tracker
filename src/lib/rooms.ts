@@ -68,31 +68,39 @@ export function linkRoom(chat: { id: number; title?: string }, code: string, now
 export async function logInToRoom(slug: string, password: string, now = new Date()): Promise<LoginResult> {
   const room = await prisma.group.findUnique({
     where: { slug },
-    select: { id: true, passwordHash: true, sessionVersion: true, failedLogins: true, loginBlockedUntil: true },
+    select: { id: true, passwordHash: true, sessionVersion: true, loginBlockedUntil: true },
   });
   if (!room) return { kind: "wrong" };
+  const blockedUntil = room.loginBlockedUntil;
   // Checked before the password, or a block would not stop guessing
-  if (room.loginBlockedUntil && room.loginBlockedUntil > now) return { kind: "blocked" };
-
-  if (await verifyPassword(password, room.passwordHash)) {
-    if (room.failedLogins > 0) {
-      await prisma.group.update({ where: { id: room.id }, data: { failedLogins: 0, loginBlockedUntil: null } });
-    }
-    return { kind: "ok", groupId: room.id, version: room.sessionVersion };
+  if (blockedUntil && blockedUntil > now) return { kind: "blocked" };
+  if (blockedUntil) {
+    // Matching the old end time lets only one request clear the ended block
+    await prisma.group.updateMany({
+      where: { id: room.id, loginBlockedUntil: blockedUntil },
+      data: { failedLogins: 0, loginBlockedUntil: null },
+    });
   }
 
+  // Counted before the check, so guesses sent together still hit the limit
   const { failedLogins } = await prisma.group.update({
     where: { id: room.id },
     data: { failedLogins: { increment: 1 } },
     select: { failedLogins: true },
   });
-  if (failedLogins < MAX_FAILED_LOGINS) return { kind: "wrong" };
+  if (failedLogins >= MAX_FAILED_LOGINS) {
+    await prisma.group.updateMany({
+      where: { id: room.id, loginBlockedUntil: null },
+      data: { loginBlockedUntil: new Date(now.getTime() + LOGIN_BLOCK_MS) },
+    });
+    if (failedLogins > MAX_FAILED_LOGINS) return { kind: "blocked" };
+  }
 
-  await prisma.group.update({
-    where: { id: room.id },
-    data: { failedLogins: 0, loginBlockedUntil: new Date(now.getTime() + LOGIN_BLOCK_MS) },
-  });
-  return { kind: "blocked" };
+  if (await verifyPassword(password, room.passwordHash)) {
+    await prisma.group.update({ where: { id: room.id }, data: { failedLogins: 0, loginBlockedUntil: null } });
+    return { kind: "ok", groupId: room.id, version: room.sessionVersion };
+  }
+  return { kind: failedLogins < MAX_FAILED_LOGINS ? "wrong" : "blocked" };
 }
 
 export async function roomForSession(groupId: string, version: number) {

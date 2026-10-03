@@ -151,6 +151,13 @@ describe("logInToRoom", () => {
     expect(await logInToRoom("baneshwor-flat", "flat password", later(15))).toMatchObject({ kind: "ok" });
   });
 
+  it("checks at most 10 passwords when many guesses arrive at once", async () => {
+    await namedRoom("-100111", "baneshwor-flat", "flat password");
+    const results = await Promise.all(Array.from({ length: 25 }, () => logInToRoom("baneshwor-flat", "guess", now)));
+    expect(results.filter((result) => result.kind === "wrong")).toHaveLength(9);
+    expect(await logInToRoom("baneshwor-flat", "flat password", later(14))).toEqual({ kind: "blocked" });
+  });
+
   it("forgets earlier wrong passwords after a good login", async () => {
     await namedRoom("-100111", "baneshwor-flat", "flat password");
     for (let i = 0; i < 9; i++) await logInToRoom("baneshwor-flat", "guess", now);
