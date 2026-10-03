@@ -1,6 +1,5 @@
-import type { Supply } from "../mock-data";
 import { buildDataset, type Dataset } from "./fixtures";
-import type { CollectionRow, ExpenseRow, PaymentRow, PotTotals, UserRow } from "./rows";
+import type { CollectionRow, ExpenseRow, PaymentRow, PotTotals, SwapRow, UserRow } from "./rows";
 import { deriveMembers, sum } from "./standings";
 
 export type DashboardSource = {
@@ -8,38 +7,44 @@ export type DashboardSource = {
   members(): Promise<UserRow[]>;
   allCollections(): Promise<CollectionRow[]>;
   collectionsForMonth(month: string): Promise<CollectionRow[]>;
+  firstCollectionMonth(): Promise<string | null>;
   latestExpenses(limit: number): Promise<ExpenseRow[]>;
   expensesBetween(start: Date, end: Date): Promise<ExpenseRow[]>;
   latestPayments(limit: number): Promise<PaymentRow[]>;
   paymentsForMonth(month: string): Promise<PaymentRow[]>;
-  // Pre-formatted mock until Supplies moves to Swap rows
-  supplies(): Promise<Supply[]>;
+  // Oldest first, so each item's runs come in order
+  swaps(): Promise<SwapRow[]>;
 };
 
 const SCENARIOS = ["default", "empty", "unpaid", "settled", "low", "overspent", "day-one", "slow", "error"] as const;
 export type Scenario = (typeof SCENARIOS)[number];
 
-// Preview states are a dev tool; production always shows the default data
-export function resolveScenario(preview: string | string[] | undefined): Scenario {
-  if (process.env.NODE_ENV === "production") return "default";
-  return SCENARIOS.find((scenario) => scenario === preview) ?? "default";
+// Preview states are a dev tool; production always reads the database
+export function resolvePreview(preview: string | string[] | undefined): Scenario | null {
+  if (process.env.NODE_ENV === "production") return null;
+  return SCENARIOS.find((scenario) => scenario === preview) ?? null;
 }
 
 export async function dashboardSource(
   preview: string | string[] | undefined,
   now = new Date(),
 ): Promise<DashboardSource> {
-  const scenario = resolveScenario(preview);
+  const scenario = resolvePreview(preview);
+  if (!scenario) {
+    // Imported here so the fixture-only tests never load Prisma
+    const { roomSource } = await import("./room");
+    return roomSource();
+  }
   if (scenario === "error") throw new Error("Preview: dashboard data failed to load");
   if (scenario === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
-  return mockSource(buildDataset(scenario === "slow" ? "default" : scenario, now));
+  return memorySource(buildDataset(scenario === "slow" ? "default" : scenario, now));
 }
 
 function newestFirst<T>(rows: T[], at: (row: T) => Date): T[] {
   return [...rows].sort((a, b) => at(b).getTime() - at(a).getTime());
 }
 
-function mockSource(data: Dataset): DashboardSource {
+export function memorySource(data: Dataset): DashboardSource {
   const usersById = new Map(data.users.map((user) => [user.id, user]));
   const payments: PaymentRow[] = data.collections.flatMap((collection) =>
     collection.contributions.map((contribution) => ({
@@ -58,13 +63,20 @@ function mockSource(data: Dataset): DashboardSource {
       };
     },
     async members() {
-      return deriveMembers([...data.expenses.map((expense) => expense.user), ...payments.map((payment) => payment.user)]);
+      return deriveMembers([
+        ...data.expenses.map((expense) => expense.user),
+        ...payments.map((payment) => payment.user),
+        ...data.swaps.map((swap) => swap.user),
+      ]);
     },
     async allCollections() {
       return data.collections;
     },
     async collectionsForMonth(month) {
       return data.collections.filter((collection) => collection.month === month);
+    },
+    async firstCollectionMonth() {
+      return data.collections.map((collection) => collection.month).sort()[0] ?? null;
     },
     async latestExpenses(limit) {
       return newestFirst(data.expenses, (expense) => expense.createdAt).slice(0, limit);
@@ -82,8 +94,8 @@ function mockSource(data: Dataset): DashboardSource {
         (payment) => payment.paidAt,
       );
     },
-    async supplies() {
-      return data.supplies;
+    async swaps() {
+      return [...data.swaps].sort((a, b) => a.swappedAt.getTime() - b.swappedAt.getTime());
     },
   };
 }

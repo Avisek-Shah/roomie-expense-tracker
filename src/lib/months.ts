@@ -42,9 +42,14 @@ export function resolveMonth(param: string | string[] | undefined, now: Date): s
   return param;
 }
 
-export function monthNav(month: string, now: Date): { previous: string; next: string | null } {
+// Nothing exists before the first collection, so previous stops there
+export function monthNav(
+  month: string,
+  now: Date,
+  floor: string | null,
+): { previous: string | null; next: string | null } {
   return {
-    previous: shiftMonth(month, -1),
+    previous: floor !== null && month > floor ? shiftMonth(month, -1) : null,
     next: isCurrentMonth(month, now) ? null : shiftMonth(month, 1),
   };
 }

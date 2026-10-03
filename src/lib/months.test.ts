@@ -71,15 +71,27 @@ describe("monthNav", () => {
   const now = new Date("2026-09-26T06:00:00.000Z");
 
   it("has no next month on the current month", () => {
-    expect(monthNav("2026-09", now)).toEqual({ previous: "2026-08", next: null });
+    expect(monthNav("2026-09", now, "2025-01")).toEqual({ previous: "2026-08", next: null });
   });
 
   it("steps both ways from a past month", () => {
-    expect(monthNav("2026-08", now)).toEqual({ previous: "2026-07", next: "2026-09" });
+    expect(monthNav("2026-08", now, "2025-01")).toEqual({ previous: "2026-07", next: "2026-09" });
   });
 
   it("crosses the year boundary", () => {
-    expect(monthNav("2026-01", now)).toEqual({ previous: "2025-12", next: "2026-02" });
+    expect(monthNav("2026-01", now, "2025-01")).toEqual({ previous: "2025-12", next: "2026-02" });
+  });
+
+  it("stops at the first month with a collection", () => {
+    expect(monthNav("2026-06", now, "2026-06")).toEqual({ previous: null, next: "2026-07" });
+  });
+
+  it("has no earlier month before the first collection", () => {
+    expect(monthNav("2026-03", now, "2026-06")).toEqual({ previous: null, next: "2026-04" });
+  });
+
+  it("goes nowhere back without any collection", () => {
+    expect(monthNav("2026-09", now, null)).toEqual({ previous: null, next: null });
   });
 });
 

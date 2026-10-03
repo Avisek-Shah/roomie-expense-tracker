@@ -1,4 +1,4 @@
-import type { Collection, Contribution, Expense, Prisma, User } from "../../generated/prisma/client";
+import type { Collection, Contribution, Expense, Prisma, Swap, User } from "../../generated/prisma/client";
 
 // Phase 3b Prisma selects must return exactly these shapes
 export type Decimal = Prisma.Decimal;
@@ -12,4 +12,5 @@ export type PaymentRow = ContributionRow & {
   user: UserRow;
   collection: Pick<Collection, "label" | "month">;
 };
+export type SwapRow = Pick<Swap, "id" | "item" | "swappedAt">;
 export type PotTotals = { openingBalance: Decimal; paidIn: Decimal; spent: Decimal };

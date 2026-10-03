@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
@@ -13,50 +14,49 @@ function monthHref(month: string, preview: string | string[] | undefined) {
 export function MonthSwitcher({
   month,
   now,
+  floor,
   preview,
 }: {
   month: string;
   now: Date;
+  floor: string | null;
   preview?: string | string[];
 }) {
-  const { previous, next } = monthNav(month, now);
+  const { previous, next } = monthNav(month, now, floor);
 
   return (
     <ButtonGroup aria-label="Month">
-      <Button
-        variant="outline"
-        size="icon-lg"
-        className="size-11"
-        nativeButton={false}
-        render={<Link href={monthHref(previous, preview)} aria-label="Previous month" />}
-      >
+      <StepButton href={previous && monthHref(previous, preview)} label="Previous month">
         <IconChevronLeft />
-      </Button>
+      </StepButton>
       <ButtonGroupText aria-live="polite" className="justify-center md:min-w-36">
         {monthName(month)}
       </ButtonGroupText>
-      {next ? (
-        <Button
-          variant="outline"
-          size="icon-lg"
-          className="size-11"
-          nativeButton={false}
-          render={<Link href={monthHref(next, preview)} aria-label="Next month" />}
-        >
-          <IconChevronRight />
-        </Button>
-      ) : (
-        // No future months, so next is off on the current month
-        <Button
-          variant="outline"
-          size="icon-lg"
-          className="size-11"
-          disabled
-          aria-label="Next month"
-        >
-          <IconChevronRight />
-        </Button>
-      )}
+      <StepButton href={next && monthHref(next, preview)} label="Next month">
+        <IconChevronRight />
+      </StepButton>
     </ButtonGroup>
+  );
+}
+
+// No future months, and none before the first collection
+function StepButton({ href, label, children }: { href: string | null; label: string; children: ReactNode }) {
+  if (!href) {
+    return (
+      <Button variant="outline" size="icon-lg" className="size-11" disabled aria-label={label}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="icon-lg"
+      className="size-11"
+      nativeButton={false}
+      render={<Link href={href} aria-label={label} />}
+    >
+      {children}
+    </Button>
   );
 }

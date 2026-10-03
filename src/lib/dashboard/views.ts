@@ -2,8 +2,8 @@ import { kathmanduDay } from "../collections";
 import { displayName, formatDayLabel, formatMoney, formatTime, formatWhen, initials } from "../format";
 import { capitalize } from "../messages";
 import { monthName } from "../months";
-import { formatDayMonth } from "../swaps";
-import type { CollectionRow, ExpenseRow, PaymentRow, UserRow } from "./rows";
+import { daysBetween, formatDayMonth, lastedDays } from "../swaps";
+import type { CollectionRow, ExpenseRow, PaymentRow, SwapRow, UserRow } from "./rows";
 import {
   collectionShares,
   sum,
@@ -157,4 +157,39 @@ export function potView(pot: PotSummary): PotView {
       ? { each: formatMoney(pot.collectEach), command: `/collect extra ${pot.collectEach.toFixed(0)}` }
       : null,
   };
+}
+
+export type SupplyRunView = { id: string; range: string; days: string };
+export type SupplyView = { id: string; item: string; name: string; since: string; day: number; history: SupplyRunView[] };
+
+function dayCount(days: number): string {
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+// Rows arrive oldest first; each /new ends the item's previous run
+export function supplyViews(swaps: SwapRow[], now: Date): SupplyView[] {
+  const byItem = new Map<string, SwapRow[]>();
+  for (const swap of swaps) byItem.set(swap.item, [...(byItem.get(swap.item) ?? []), swap]);
+
+  return [...byItem.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([item, runs]) => {
+      const days = runs.map((swap) => kathmanduDay(swap.swappedAt));
+      const start = days.at(-1)!;
+      return {
+        id: runs.at(-1)!.id,
+        item,
+        name: capitalize(item),
+        since: formatDayMonth(start),
+        // The swap day itself is day 1
+        day: daysBetween(start, kathmanduDay(now)) + 1,
+        history: lastedDays(runs.map((swap) => swap.swappedAt))
+          .map((length, index) => ({
+            id: runs[index].id,
+            range: `${formatDayMonth(days[index])} → ${formatDayMonth(days[index + 1])}`,
+            days: dayCount(length),
+          }))
+          .reverse(),
+      };
+    });
 }

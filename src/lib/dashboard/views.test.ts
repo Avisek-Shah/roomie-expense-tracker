@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { Prisma } from "../../generated/prisma/browser";
-import type { CollectionRow, ExpenseRow, UserRow } from "./rows";
+import type { CollectionRow, ExpenseRow, SwapRow, UserRow } from "./rows";
 import { potSummary } from "./standings";
-import { collectionView, earlierOwedLine, groupExpensesByDay, memberSpendViews, potView } from "./views";
+import { collectionView, earlierOwedLine, groupExpensesByDay, memberSpendViews, potView, supplyViews } from "./views";
 
 const d = (value: string) => new Prisma.Decimal(value);
 const now = new Date("2026-09-24T04:57:00.000Z");
@@ -146,5 +146,69 @@ describe("memberSpendViews", () => {
 
   it("shows members at zero when nobody spent", () => {
     expect(memberSpendViews([], [jay]).map((view) => [view.total, view.share])).toEqual([["Rs 0.00", "0%"]]);
+  });
+});
+
+describe("supplyViews", () => {
+  const swap = (id: string, item: string, swappedAt: string): SwapRow => ({ id, item, swappedAt: new Date(swappedAt) });
+
+  it("shows the current run and finished runs, newest first", () => {
+    const views = supplyViews(
+      [
+        swap("s1", "gas", "2026-07-15T03:00:00.000Z"),
+        swap("s2", "gas", "2026-08-22T03:00:00.000Z"),
+        swap("s3", "gas", "2026-09-13T03:00:00.000Z"),
+      ],
+      now,
+    );
+    expect(views).toEqual([
+      {
+        id: "s3",
+        item: "gas",
+        name: "Gas",
+        since: "13 Sep",
+        day: 12,
+        history: [
+          { id: "s2", range: "22 Aug → 13 Sep", days: "22 days" },
+          { id: "s1", range: "15 Jul → 22 Aug", days: "38 days" },
+        ],
+      },
+    ]);
+  });
+
+  it("counts the swap day as day 1 in Kathmandu time", () => {
+    // 18:20Z on 23 Sep is already 24 Sep in Kathmandu
+    expect(supplyViews([swap("s1", "rice", "2026-09-23T18:20:00.000Z")], now)[0]).toMatchObject({
+      since: "24 Sep",
+      day: 1,
+      history: [],
+    });
+  });
+
+  it("sorts items A-Z and keeps each item's runs apart", () => {
+    const views = supplyViews(
+      [
+        swap("r1", "rice", "2026-09-01T03:00:00.000Z"),
+        swap("g1", "gas", "2026-09-02T03:00:00.000Z"),
+        swap("r2", "rice", "2026-09-03T03:00:00.000Z"),
+      ],
+      now,
+    );
+    expect(views.map((view) => [view.name, view.history.map((run) => run.days)])).toEqual([
+      ["Gas", []],
+      ["Rice", ["2 days"]],
+    ]);
+  });
+
+  it("says 1 day, not 1 days", () => {
+    const [view] = supplyViews(
+      [swap("g1", "gas", "2026-09-20T03:00:00.000Z"), swap("g2", "gas", "2026-09-21T03:00:00.000Z")],
+      now,
+    );
+    expect(view.history[0].days).toBe("1 day");
+  });
+
+  it("is empty with no swaps", () => {
+    expect(supplyViews([], now)).toEqual([]);
   });
 });

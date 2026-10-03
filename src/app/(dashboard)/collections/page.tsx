@@ -60,11 +60,12 @@ export default async function CollectionsPage({
   const now = new Date();
   const month = resolveMonth(monthParam, now);
   const source = await dashboardSource(preview, now);
-  const [collections, allCollections, members, payments] = await Promise.all([
+  const [collections, allCollections, members, payments, firstMonth] = await Promise.all([
     source.collectionsForMonth(month),
     source.allCollections(),
     source.members(),
     source.paymentsForMonth(month),
+    source.firstCollectionMonth(),
   ]);
   const earlier = stillOwed(allCollections, members).filter(
     (share) => share.month < month
@@ -74,7 +75,7 @@ export default async function CollectionsPage({
     <>
       <PageHeader
         title="Collections"
-        action={<MonthSwitcher month={month} now={now} preview={preview} />}
+        action={<MonthSwitcher month={month} now={now} floor={firstMonth} preview={preview} />}
       />
       <PageBody>
         {earlier.length > 0 && (

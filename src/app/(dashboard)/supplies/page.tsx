@@ -34,8 +34,9 @@ import {
 } from "@/components/ui/item";
 import { BotCommand } from "@/components/roomly/bot-command";
 import { PageBody, PageHeader } from "@/components/roomly/page-shell";
+import { SupplyIcon } from "@/components/roomly/supply-icon";
 import { dashboardSource } from "@/lib/dashboard/source";
-import type { Supply } from "@/lib/mock-data";
+import { supplyViews, type SupplyView } from "@/lib/dashboard/views";
 
 export const metadata: Metadata = { title: "Supplies" };
 
@@ -43,8 +44,9 @@ export default async function SuppliesPage({
   searchParams,
 }: PageProps<"/supplies">) {
   const { preview } = await searchParams;
-  const source = await dashboardSource(preview);
-  const supplies = await source.supplies();
+  const now = new Date();
+  const source = await dashboardSource(preview, now);
+  const supplies = supplyViews(await source.swaps(), now);
 
   return (
     <>
@@ -78,15 +80,14 @@ export default async function SuppliesPage({
   );
 }
 
-function SupplyCard({ supply }: { supply: Supply }) {
-  const Icon = supply.icon;
+function SupplyCard({ supply }: { supply: SupplyView }) {
   const [last] = supply.history;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Icon className="size-5 text-primary" />
+          <SupplyIcon item={supply.item} className="size-5 text-primary" />
           {supply.name}
         </CardTitle>
         <CardDescription>
@@ -110,7 +111,7 @@ function SupplyCard({ supply }: { supply: Supply }) {
             <ItemContent>
               <ItemTitle>First one tracked</ItemTitle>
               <ItemDescription>
-                Send <BotCommand>/new {supply.name.toLowerCase()}</BotCommand>{" "}
+                Send <BotCommand>/new {supply.item}</BotCommand>{" "}
                 when the next one starts.
               </ItemDescription>
             </ItemContent>

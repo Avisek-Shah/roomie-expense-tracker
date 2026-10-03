@@ -29,9 +29,17 @@ import {
 import { type Command, extractCommand, parseCommandArgs } from "@/lib/parseCommand";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
+import { isRoomChat } from "@/lib/room-chat";
 import { parseSwapArgs } from "@/lib/swaps";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
+
+// Runs before every handler, so other chats never reach the database
+bot.use(async (ctx, next) => {
+  if (isRoomChat(ctx.chat?.id, process.env.ROOM_CHAT_ID)) return next();
+  // Logged so the owner can find the room's chat id at setup
+  console.warn(`Ignoring update from chat ${ctx.chat?.id ?? "unknown"}`);
+});
 
 type RoomChat = Chat.GroupChat | Chat.SupergroupChat;
 type RoomSender = { chat: RoomChat; from: User };
@@ -512,4 +520,13 @@ bot.on("edited_message:text", async (ctx) => {
   }
 });
 
-export const POST = webhookCallback(bot, "std/http");
+const handleUpdate = webhookCallback(bot, "std/http", { secretToken: process.env.TELEGRAM_WEBHOOK_SECRET });
+
+export async function POST(request: Request): Promise<Response> {
+  // Fail closed: without a secret anyone could post fake updates
+  if (!process.env.TELEGRAM_WEBHOOK_SECRET) {
+    console.error("TELEGRAM_WEBHOOK_SECRET is not set");
+    return new Response("Webhook not configured", { status: 500 });
+  }
+  return handleUpdate(request);
+}

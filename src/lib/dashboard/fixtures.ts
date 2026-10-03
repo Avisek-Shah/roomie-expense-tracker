@@ -1,8 +1,7 @@
 import { Prisma } from "../../generated/prisma/browser";
 import { monthOf } from "../collections";
-import { dayOneSupplies, supplies, type Supply } from "../mock-data";
 import { shiftMonth } from "../months";
-import type { CollectionRow, ContributionRow, Decimal, ExpenseRow, UserRow } from "./rows";
+import type { CollectionRow, ContributionRow, Decimal, ExpenseRow, SwapRow, UserRow } from "./rows";
 
 export type DatasetName = "default" | "empty" | "unpaid" | "settled" | "low" | "overspent" | "day-one";
 export type Dataset = {
@@ -10,7 +9,7 @@ export type Dataset = {
   users: UserRow[];
   expenses: ExpenseRow[];
   collections: CollectionRow[];
-  supplies: Supply[];
+  swaps: (SwapRow & { user: UserRow })[];
 };
 
 const HOUR_MS = 3_600_000;
@@ -24,6 +23,7 @@ const jay: UserRow = { id: "u4", displayName: "Jay", username: "jay_np" };
 type At = [days: number, hours: number];
 type ExpenseSeed = [id: string, user: UserRow, description: string, amount: string, at: At];
 type PaymentSeed = [id: string, collectionId: string, user: UserRow, amount: string, at: At];
+type SwapSeed = [id: string, user: UserRow, item: string, at: At];
 
 const EXPENSES: ExpenseSeed[] = [
   ["e1", ram, "milk", "200.00", [0, 2]],
@@ -70,6 +70,18 @@ const SETTLING_PAYMENTS: PaymentSeed[] = [
   ["p23", "c5", ram, "269.50", [3, 1]],
 ];
 
+// Gas and rice have finished runs; water only just started
+const SWAPS: SwapSeed[] = [
+  ["s1", ram, "gas", [129, 1]],
+  ["s2", sita, "gas", [91, 1]],
+  ["s3", jay, "gas", [49, 1]],
+  ["s4", mina, "gas", [11, 1]],
+  ["s5", jay, "rice", [77, 1]],
+  ["s6", ram, "rice", [45, 1]],
+  ["s7", sita, "rice", [16, 1]],
+  ["s8", mina, "water", [0, 1]],
+];
+
 const CURRENT_MONTH_COLLECTIONS = ["c1", "c2", "c3"];
 
 // Rows are placed relative to now, so "Today" and this month always have data
@@ -85,6 +97,8 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
     amount: d(amount),
     createdAt: ago(at),
   });
+
+  const swap = ([id, user, item, at]: SwapSeed) => ({ id, user, item, swappedAt: ago(at) });
 
   const collections = (payments: PaymentSeed[]): CollectionRow[] =>
     (
@@ -115,14 +129,14 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
     users: [ram, sita, mina, jay],
     expenses: EXPENSES.map(expense),
     collections: collections(PAYMENTS),
-    supplies,
+    swaps: SWAPS.map(swap),
   };
 
   switch (name) {
     case "default":
       return base;
     case "empty":
-      return { openingBalance: d("1000"), users: [], expenses: [], collections: [], supplies: [] };
+      return { openingBalance: d("1000"), users: [], expenses: [], collections: [], swaps: [] };
     case "unpaid":
       return {
         ...base,
@@ -141,7 +155,7 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
         users: [],
         expenses: [],
         collections: collections([]).filter((collection) => CURRENT_MONTH_COLLECTIONS.includes(collection.id)),
-        supplies: dayOneSupplies,
+        swaps: [],
       };
   }
 }

@@ -38,6 +38,7 @@ import { PageBody, PageHeader } from "@/components/roomly/page-shell";
 import { PaymentItems } from "@/components/roomly/payment-items";
 import { OverBudgetAlert, PotCard } from "@/components/roomly/pot-card";
 import { RefreshButton } from "@/components/roomly/refresh-button";
+import { SupplyIcon } from "@/components/roomly/supply-icon";
 import { dashboardSource } from "@/lib/dashboard/source";
 import { potSummary, stillOwed } from "@/lib/dashboard/standings";
 import {
@@ -45,12 +46,13 @@ import {
   owedView,
   paymentView,
   potView,
+  supplyViews,
   type ExpenseView,
   type OwedView,
   type PaymentView,
+  type SupplyView,
 } from "@/lib/dashboard/views";
 import { formatTime } from "@/lib/format";
-import type { Supply } from "@/lib/mock-data";
 
 const LATEST_LIMIT = 5;
 
@@ -58,14 +60,14 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
   const { preview } = await searchParams;
   const now = new Date();
   const source = await dashboardSource(preview, now);
-  const [totals, members, collections, latestExpenses, latestPayments, supplies] =
+  const [totals, members, collections, latestExpenses, latestPayments, swaps] =
     await Promise.all([
       source.potTotals(),
       source.members(),
       source.allCollections(),
       source.latestExpenses(LATEST_LIMIT),
       source.latestPayments(LATEST_LIMIT),
-      source.supplies(),
+      source.swaps(),
     ]);
   const pot = potView(potSummary(totals, members.length));
   const owed = stillOwed(collections, members).map(owedView);
@@ -93,7 +95,7 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
               payments={latestPayments.map((row) => paymentView(row, now))}
             />
           </div>
-          <SuppliesStrip supplies={supplies} className="md:col-span-2" />
+          <SuppliesStrip supplies={supplyViews(swaps, now)} className="md:col-span-2" />
         </div>
         <p aria-live="polite" className="text-sm text-muted-foreground">
           Updated {formatTime(now)}
@@ -232,7 +234,7 @@ function SuppliesStrip({
   supplies,
   className,
 }: {
-  supplies: Supply[];
+  supplies: SupplyView[];
   className?: string;
 }) {
   return (
@@ -259,10 +261,10 @@ function SuppliesStrip({
           </Empty>
         ) : (
           <ItemGroup className="grid gap-3 sm:grid-cols-2">
-            {supplies.map(({ id, name, icon: Icon, day, history: [last] }) => (
+            {supplies.map(({ id, item, name, day, history: [last] }) => (
               <Item key={id} role="listitem" variant="muted">
                 <ItemMedia variant="icon">
-                  <Icon />
+                  <SupplyIcon item={item} />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>

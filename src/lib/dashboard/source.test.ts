@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { monthRange } from "../months";
-import { dashboardSource, resolveScenario } from "./source";
+import { dashboardSource, resolvePreview } from "./source";
 import { potSummary, stillOwed } from "./standings";
+import { supplyViews } from "./views";
 
 const now = new Date("2026-09-24T04:57:00.000Z");
 
@@ -47,6 +48,7 @@ describe("default data", () => {
     expect(await expensesIn("2026-08")).toHaveLength(4);
     expect(await expensesIn("2026-06")).toEqual([]);
     expect(await source.collectionsForMonth("2026-09")).toHaveLength(3);
+    expect(await source.firstCollectionMonth()).toBe("2026-08");
     expect((await source.paymentsForMonth("2026-09")).map((row) => row.id)).toEqual([
       "p8", "p2", "p4", "p1", "p6", "p7", "p3", "p5", "p11", "p9", "p10", "p12",
     ]);
@@ -54,12 +56,13 @@ describe("default data", () => {
     expect((await source.latestExpenses(5)).map((row) => row.id)).toEqual(["e1", "e2", "e3", "e4", "e5"]);
   });
 
-  it("tracks gas and rice, each with finished runs", async () => {
+  it("tracks gas, rice and water from swap rows", async () => {
     const { source } = await load("default");
-    const supplies = await source.supplies();
-    expect(supplies.map((supply) => [supply.name, supply.history.length])).toEqual([
-      ["Gas", 3],
-      ["Rice", 2],
+    const supplies = supplyViews(await source.swaps(), now);
+    expect(supplies.map((supply) => [supply.name, supply.since, supply.day, supply.history.map((run) => run.days)])).toEqual([
+      ["Gas", "13 Sep", 12, ["38 days", "42 days", "38 days"]],
+      ["Rice", "8 Sep", 17, ["29 days", "32 days"]],
+      ["Water", "24 Sep", 1, []],
     ]);
   });
 });
@@ -69,7 +72,8 @@ describe("preview scenarios", () => {
     const { source, members, collections, pot } = await load("empty");
     expect(members).toEqual([]);
     expect(collections).toEqual([]);
-    expect(await source.supplies()).toEqual([]);
+    expect(await source.swaps()).toEqual([]);
+    expect(await source.firstCollectionMonth()).toBeNull();
     expect(pot.left.toFixed(2)).toBe("1000.00");
   });
 
@@ -103,12 +107,7 @@ describe("preview scenarios", () => {
     expect(members).toEqual([]);
     expect(await source.collectionsForMonth("2026-09")).toHaveLength(3);
     expect(owed).toEqual([]);
-  });
-
-  it("day-one: gas just started, no finished run yet", async () => {
-    const { source } = await load("day-one");
-    const supplies = await source.supplies();
-    expect(supplies.map((supply) => [supply.name, supply.day, supply.history])).toEqual([["Gas", 1, []]]);
+    expect(await source.swaps()).toEqual([]);
   });
 
   it("error: loading fails", async () => {
@@ -116,22 +115,23 @@ describe("preview scenarios", () => {
   });
 });
 
-describe("resolveScenario", () => {
+describe("resolvePreview", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it.each([
     ["low", "low"],
-    ["nope", "default"],
-    [undefined, "default"],
-    [["low", "empty"], "default"],
+    ["default", "default"],
+    ["nope", null],
+    [undefined, null],
+    [["low", "empty"], null],
   ])("reads %j as %s", (preview, scenario) => {
-    expect(resolveScenario(preview)).toBe(scenario);
+    expect(resolvePreview(preview)).toBe(scenario);
   });
 
   it("ignores previews in production", () => {
     vi.stubEnv("NODE_ENV", "production");
-    expect(resolveScenario("low")).toBe("default");
+    expect(resolvePreview("low")).toBeNull();
   });
 });

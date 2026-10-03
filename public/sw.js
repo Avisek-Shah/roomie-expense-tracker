@@ -1,10 +1,19 @@
 const STATIC_CACHE = "roomly-static-v1";
-const PAGE_CACHE = "roomly-pages-v1";
+const OFFLINE_CACHE = "roomly-offline-v1";
+const OFFLINE_URL = "/offline.html";
 
-self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(OFFLINE_CACHE)
+      .then((cache) => cache.add(OFFLINE_URL))
+      .then(() => self.skipWaiting())
+  );
+});
 
 self.addEventListener("activate", (event) => {
-  const keep = [STATIC_CACHE, PAGE_CACHE];
+  // Also drops the old page cache, which held money data
+  const keep = [STATIC_CACHE, OFFLINE_CACHE];
   event.waitUntil(
     caches
       .keys()
@@ -23,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(cacheFirst(event));
   } else if (request.mode === "navigate") {
-    event.respondWith(networkFirst(event));
+    event.respondWith(offlineFallback(request));
   }
 });
 
@@ -37,15 +46,13 @@ async function cacheFirst(event) {
   return response;
 }
 
-// Pages show live money data, so the cached copy is only for offline use
-async function networkFirst(event) {
+// Pages show live money data, so they are never cached
+async function offlineFallback(request) {
   try {
-    const response = await fetch(event.request);
-    if (response.ok) event.waitUntil(save(PAGE_CACHE, event.request, response.clone(), 30));
-    return response;
+    return await fetch(request);
   } catch (error) {
-    const cached = (await caches.match(event.request)) ?? (await caches.match("/"));
-    if (cached) return cached;
+    const offline = await caches.match(OFFLINE_URL);
+    if (offline) return offline;
     throw error;
   }
 }
