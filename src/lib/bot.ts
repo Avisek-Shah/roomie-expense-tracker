@@ -5,19 +5,23 @@ import { Prisma } from "../generated/prisma/client";
 import { bsMonthOf } from "./bs";
 import { pickCollection } from "./collections";
 import {
+  ADMINS_ONLY_TEXT,
   COLLECT_FORMAT,
   COLLECTION_EDIT_TEXT,
   formatCollectionCreated,
   formatCollectionExists,
   formatCollectionNotCreated,
   formatCommandReject,
+  formatDashboardLink,
   formatEditNotApplied,
   formatEditReject,
+  formatLinkResult,
   formatPaymentRemoved,
   formatPaymentStatus,
   formatPaymentUpdated,
   formatRemoved,
   formatReject,
+  formatSetupHint,
   formatSwapHint,
   formatSwapRemoved,
   formatSwapSaved,
@@ -31,17 +35,79 @@ import {
 import { type Command, extractCommand, parseCommandArgs } from "./parseCommand";
 import { parseMessage, type ParsedItem } from "./parseMessage";
 import { prisma } from "./prisma";
-import { isRoomChat } from "./room-chat";
+import { findLinkedGroup, linkRoom, moveChat } from "./rooms";
 import { parseSwapArgs } from "./swaps";
 
-const updates = new Composer<Context>();
+type LinkedRoom = NonNullable<Awaited<ReturnType<typeof findLinkedGroup>>>;
+// `room` is set by the room check, so only handlers after it may read it
+type BotContext = Context & { appUrl: string; room: LinkedRoom };
 
-// Runs before every handler, so other chats never reach the database
-updates.use(async (ctx, next) => {
-  if (isRoomChat(ctx.chat?.id, process.env.ROOM_CHAT_ID)) return next();
-  // Logged so the owner can find the room's chat id at setup
-  console.warn(`Ignoring update from chat ${ctx.chat?.id ?? "unknown"}`);
+const updates = new Composer<BotContext>();
+
+// Telegram gives a group a new chat id when it becomes a supergroup
+updates.on("message:migrate_to_chat_id", async (ctx) => {
+  await moveRoom(String(ctx.chat.id), String(ctx.msg.migrate_to_chat_id));
 });
+
+updates.on("message:migrate_from_chat_id", async (ctx) => {
+  await moveRoom(String(ctx.msg.migrate_from_chat_id), String(ctx.chat.id));
+});
+
+// Before the room check, because this is how a group becomes a room
+updates.command("start", async (ctx, next) => {
+  const code = ctx.match.trim();
+  if (!code || (ctx.chat.type !== "group" && ctx.chat.type !== "supergroup")) return next();
+
+  try {
+    if (!ctx.from || ctx.from.is_bot || !(await isGroupAdmin(ctx, ctx.from))) {
+      await replySafely(ctx, ADMINS_ONLY_TEXT);
+      return;
+    }
+    const result = await linkRoom(ctx.chat, code);
+    await replySafely(ctx, formatLinkResult(result, ctx.appUrl));
+  } catch (error) {
+    console.error("Failed to link room:", error);
+  }
+});
+
+// Runs before the room handlers, so other chats never reach the database
+updates.use(async (ctx, next) => {
+  const chat = ctx.chat;
+  if (!chat) return;
+
+  let room: LinkedRoom | null = null;
+  try {
+    room = chat.type === "private" ? null : await findLinkedGroup(String(chat.id));
+    if (room && "title" in chat && chat.title !== room.name) {
+      await prisma.group.update({ where: { id: room.id }, data: { name: chat.title } });
+    }
+  } catch (error) {
+    console.error("Failed to find room:", error);
+    return;
+  }
+
+  if (room) {
+    ctx.room = room;
+    return next();
+  }
+  // Commands only, so an unlinked group's chatter gets no replies
+  if (ctx.hasCommand(["start", "help"])) await replySafely(ctx, formatSetupHint(ctx.appUrl));
+});
+
+async function moveRoom(oldChatId: string, newChatId: string): Promise<void> {
+  try {
+    await moveChat(oldChatId, newChatId);
+  } catch (error) {
+    console.error("Failed to move room to its new chat:", error);
+  }
+}
+
+const ADMIN_STATUSES = new Set(["creator", "administrator"]);
+
+async function isGroupAdmin(ctx: Context, from: User): Promise<boolean> {
+  const member = await ctx.getChatMember(from.id);
+  return ADMIN_STATUSES.has(member.status);
+}
 
 type RoomChat = Chat.GroupChat | Chat.SupergroupChat;
 type RoomSender = { chat: RoomChat; from: User };
@@ -92,30 +158,18 @@ function displayNameOf(from: User): string {
   return [from.first_name, from.last_name].filter(Boolean).join(" ");
 }
 
-/**
- * Creates the User and Group rows if they are new, and refreshes the fields
- * people change: members rename themselves and groups get renamed.
- */
-async function upsertParticipants(chat: RoomChat, from: User) {
+/** Creates the User row if new, and refreshes names people change. */
+async function upsertUser(from: User): Promise<string> {
   const telegramUserId = String(from.id);
-  const telegramChatId = String(chat.id);
   const displayName = displayNameOf(from);
   const username = from.username ?? null;
-  const groupName = chat.title ?? null;
 
   const user = await prisma.user.upsert({
     where: { telegramUserId },
     create: { telegramUserId, username, displayName },
     update: { username, displayName },
   });
-
-  const group = await prisma.group.upsert({
-    where: { telegramChatId },
-    create: { telegramChatId, name: groupName },
-    update: { name: groupName },
-  });
-
-  return { userId: user.id, groupId: group.id };
+  return user.id;
 }
 
 type ExpenseContext = {
@@ -182,6 +236,10 @@ updates.command("help", async (ctx) => {
   await replySafely(ctx, HELP_TEXT);
 });
 
+updates.command("dashboard", async (ctx) => {
+  await replySafely(ctx, formatDashboardLink(ctx.room.slug, ctx.appUrl));
+});
+
 updates.command("collect", async (ctx) => {
   const sender = roomSenderOf(ctx);
   if (!sender) return;
@@ -193,7 +251,7 @@ updates.command("collect", async (ctx) => {
   }
 
   try {
-    const { groupId } = await upsertParticipants(sender.chat, sender.from);
+    const groupId = ctx.room.id;
     const telegramMessageId = BigInt(ctx.msg.message_id);
     // The send time, so a redelivered message lands in the right month.
     const month = bsMonthOf(new Date(ctx.msg.date * 1000));
@@ -233,7 +291,8 @@ updates.command("paid", async (ctx) => {
   }
 
   try {
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
     const paidAt = new Date(ctx.msg.date * 1000);
     const month = bsMonthOf(paidAt);
 
@@ -277,7 +336,8 @@ updates.command("new", async (ctx) => {
   }
 
   try {
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
     // The send time: the day the fresh one went into use.
     const swappedAt = new Date(ctx.msg.date * 1000);
 
@@ -315,7 +375,8 @@ updates.on("message:text", async (ctx) => {
   }
 
   try {
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
 
     const saved = await prisma.expense.createMany({
       data: toExpenseRows(result.items, {
@@ -344,7 +405,7 @@ updates.on("message:text", async (ctx) => {
 
 // Saved payments mirror the edited text too: replaced, kept, or removed.
 async function mirrorPaymentEdit(
-  ctx: Context,
+  ctx: BotContext,
   sender: RoomSender,
   message: { message_id: number; date: number },
   command: Command | null,
@@ -353,7 +414,7 @@ async function mirrorPaymentEdit(
 
   try {
     if (command?.name !== "paid") {
-      await removeEditedPayment(ctx, sender.chat, telegramMessageId);
+      await removeEditedPayment(ctx, ctx.room.id, telegramMessageId);
       return;
     }
 
@@ -363,7 +424,8 @@ async function mirrorPaymentEdit(
       return;
     }
 
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
     // The original send time, never edit_date, as for expenses.
     const paidAt = new Date(message.date * 1000);
     const month = bsMonthOf(paidAt);
@@ -402,9 +464,9 @@ async function mirrorPaymentEdit(
   }
 }
 
-async function removeEditedPayment(ctx: Context, chat: RoomChat, telegramMessageId: bigint) {
+async function removeEditedPayment(ctx: Context, groupId: string, telegramMessageId: bigint) {
   const payment = await prisma.contribution.findFirst({
-    where: { telegramMessageId, group: { telegramChatId: String(chat.id) } },
+    where: { telegramMessageId, groupId },
     include: { collection: true },
   });
   if (!payment) return;
@@ -415,7 +477,7 @@ async function removeEditedPayment(ctx: Context, chat: RoomChat, telegramMessage
 
 // A saved swap mirrors the edited text too, like a payment.
 async function mirrorSwapEdit(
-  ctx: Context,
+  ctx: BotContext,
   sender: RoomSender,
   message: { message_id: number; date: number },
   command: Command | null,
@@ -424,7 +486,7 @@ async function mirrorSwapEdit(
 
   try {
     if (command?.name !== "new") {
-      await removeEditedSwap(ctx, sender.chat, telegramMessageId);
+      await removeEditedSwap(ctx, ctx.room.id, telegramMessageId);
       return;
     }
 
@@ -434,7 +496,8 @@ async function mirrorSwapEdit(
       return;
     }
 
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
     const swap = await prisma.swap.upsert({
       where: { groupId_telegramMessageId: { groupId, telegramMessageId } },
       // Only the item: the owner may have fixed swappedAt by hand.
@@ -456,9 +519,9 @@ async function mirrorSwapEdit(
   }
 }
 
-async function removeEditedSwap(ctx: Context, chat: RoomChat, telegramMessageId: bigint) {
+async function removeEditedSwap(ctx: Context, groupId: string, telegramMessageId: bigint) {
   const swap = await prisma.swap.findFirst({
-    where: { telegramMessageId, group: { telegramChatId: String(chat.id) } },
+    where: { telegramMessageId, groupId },
   });
   if (!swap) return;
 
@@ -495,19 +558,15 @@ updates.on("edited_message:text", async (ctx) => {
       // The message no longer reads as an expense, for example it was edited
       // to "cancel". Deleting the Telegram message itself is invisible to us,
       // so editing it is the only way to take an expense back.
-      const group = await prisma.group.findUnique({
-        where: { telegramChatId: String(sender.chat.id) },
-      });
-      if (!group) return;
-
       const removed = await prisma.expense.deleteMany({
-        where: { groupId: group.id, telegramMessageId },
+        where: { groupId: ctx.room.id, telegramMessageId },
       });
       if (removed.count > 0) await replySafely(ctx, formatRemoved(removed.count));
       return;
     }
 
-    const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
+    const userId = await upsertUser(sender.from);
+    const groupId = ctx.room.id;
     const rows = toExpenseRows(result.items, {
       userId,
       groupId,
@@ -530,8 +589,14 @@ updates.on("edited_message:text", async (ctx) => {
   }
 });
 
-export function createBot(token: string, config?: BotConfig<Context>) {
-  const bot = new Bot(token, config);
+type RoomlyBotConfig = BotConfig<BotContext> & { appUrl: string };
+
+export function createBot(token: string, { appUrl, ...config }: RoomlyBotConfig) {
+  const bot = new Bot<BotContext>(token, config);
+  bot.use((ctx, next) => {
+    ctx.appUrl = appUrl;
+    return next();
+  });
   bot.use(updates);
   return bot;
 }

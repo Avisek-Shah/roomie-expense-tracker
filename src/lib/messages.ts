@@ -2,6 +2,7 @@ import type { Prisma } from "../generated/prisma/client";
 import { bsMonthName, formatBsDay } from "./bs";
 import { type CommandProblemReason, MAX_LABEL_LENGTH } from "./parseCommand";
 import type { ParsedItem, Problem, ProblemReason } from "./parseMessage";
+import type { LinkResult } from "./rooms";
 import { lastedDays, type SwapProblemReason } from "./swaps";
 
 /**
@@ -37,7 +38,9 @@ Collections and payments:
 - Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.
 - Typo in /paid? Edit the message. To remove it, edit it to "cancel".
 
-/new <item>: a fresh one went into use today (like /new gas). Send it on the day you start it, not the day you buy it.`;
+/new <item>: a fresh one went into use today (like /new gas). Send it on the day you start it, not the day you buy it.
+
+/dashboard: get the link to your room's dashboard.`;
 
 /** Sent when the 👍 reaction fails, for example in a group that blocks reactions. */
 export const SAVED_FALLBACK_TEXT = "Saved ✓";
@@ -222,3 +225,44 @@ export function formatSwapUpdated(reply: string): string {
 export function formatSwapRemoved(item: string): string {
   return `Removed /new ${item} from that message.`;
 }
+
+function loginLink(slug: string, appUrl: string): string {
+  return new URL(`/login?room=${slug}`, appUrl).toString();
+}
+
+function setupLink(appUrl: string): string {
+  return new URL("/setup", appUrl).toString();
+}
+
+export function formatLinkResult(result: LinkResult, appUrl: string): string {
+  if (result.kind === "expired") {
+    return `This setup link has expired or was already used. Make a new one: ${setupLink(appUrl)}`;
+  }
+
+  const { slug } = result;
+  switch (result.kind) {
+    case "created":
+      return `✅ Roomly is connected. This group is the room "${slug}".\nLog in: ${loginLink(slug, appUrl)}\nSend expenses like: 200 milk. Type /help for more.`;
+    case "claimed":
+      return `✅ This group is now the room "${slug}". Your old records are kept.\nLog in: ${loginLink(slug, appUrl)}`;
+    case "reset":
+      return `🔑 New password set for "${slug}". Everyone needs to log in again:\n${loginLink(slug, appUrl)}`;
+    case "nameTaken":
+      return `Another room already uses the name "${slug}". Make a new setup link with another name: ${setupLink(appUrl)}`;
+    case "otherRoom":
+      return `This group is already the room "${slug}". To reset its password, set up again with that name: ${setupLink(appUrl)}`;
+  }
+}
+
+export function formatDashboardLink(slug: string | null, appUrl: string): string {
+  if (!slug) return `This group has no dashboard login yet. A group admin can set one up: ${setupLink(appUrl)}`;
+  return `Dashboard for "${slug}": ${loginLink(slug, appUrl)}`;
+}
+
+export function formatSetupHint(appUrl: string): string {
+  return `Hi! I track a room's shared expenses. Add me to your group and connect it here: ${setupLink(appUrl)}`;
+}
+
+// Telegram shows anonymous admins as a bot, so their admin rights cannot be checked
+export const ADMINS_ONLY_TEXT =
+  "Only a group admin can connect Roomly. If you post as an anonymous admin, turn that off and try again.";
