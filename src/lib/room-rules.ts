@@ -25,6 +25,15 @@ export function newSetupCode(): string {
   return randomBytes(24).toString("base64url");
 }
 
+export function setupLinks(botUsername: string, code: string) {
+  const bot = botUsername.replace(/^@/, "");
+  return {
+    addToGroup: `https://t.me/${bot}?startgroup=${code}`,
+    // For a group that already has the bot, where the link adds nothing
+    command: `/start@${bot} ${code}`,
+  };
+}
+
 export function hashSetupCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }

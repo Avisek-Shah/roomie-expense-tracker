@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hashSetupCode, newSetupCode, parseNewPassword, parseRoomName } from "./room-rules";
+import { hashSetupCode, newSetupCode, parseNewPassword, parseRoomName, setupLinks } from "./room-rules";
 
 describe("parseRoomName", () => {
   it.each([
@@ -43,6 +43,19 @@ describe("newSetupCode", () => {
 
   it("is different every time", () => {
     expect(newSetupCode()).not.toBe(newSetupCode());
+  });
+});
+
+describe("setupLinks", () => {
+  it("adds the bot to a group with the code, or gives the command to send", () => {
+    expect(setupLinks("RoomlyBot", "abc_123-XYZ")).toEqual({
+      addToGroup: "https://t.me/RoomlyBot?startgroup=abc_123-XYZ",
+      command: "/start@RoomlyBot abc_123-XYZ",
+    });
+  });
+
+  it("accepts the username with its @", () => {
+    expect(setupLinks("@RoomlyBot", "abc").command).toBe("/start@RoomlyBot abc");
   });
 });
 
