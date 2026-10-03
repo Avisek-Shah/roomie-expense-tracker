@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { Prisma } from "../generated/prisma/browser";
-import { kathmanduDay, monthOf, pickCollection } from "./collections";
+import { kathmanduDay, pickCollection } from "./collections";
 
 const d = (value: string) => new Prisma.Decimal(value);
-
-describe("monthOf", () => {
-  it("keeps the last second of the month in Kathmandu", () => {
-    expect(monthOf(new Date("2026-09-30T18:14:59Z"))).toBe("2026-09");
-  });
-
-  it("moves to the next month at Kathmandu midnight", () => {
-    expect(monthOf(new Date("2026-09-30T18:15:00Z"))).toBe("2026-10");
-  });
-});
 
 describe("kathmanduDay", () => {
   it.each([

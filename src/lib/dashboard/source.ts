@@ -1,13 +1,15 @@
+import { earliestMonth } from "../months";
 import { buildDataset, type Dataset } from "./fixtures";
-import type { CollectionRow, ExpenseRow, PaymentRow, PotTotals, SwapRow, UserRow } from "./rows";
+import type { CollectionRow, ExpenseRow, MonthTotals, PaymentRow, SwapRow, UserRow } from "./rows";
 import { deriveMembers, sum } from "./standings";
 
 export type DashboardSource = {
-  potTotals(): Promise<PotTotals>;
+  monthTotals(start: Date, end: Date): Promise<MonthTotals>;
   members(): Promise<UserRow[]>;
   allCollections(): Promise<CollectionRow[]>;
   collectionsForMonth(month: string): Promise<CollectionRow[]>;
-  firstCollectionMonth(): Promise<string | null>;
+  // Oldest BS month with an expense, a payment or a collection
+  firstMonth(): Promise<string | null>;
   latestExpenses(limit: number): Promise<ExpenseRow[]>;
   expensesBetween(start: Date, end: Date): Promise<ExpenseRow[]>;
   latestPayments(limit: number): Promise<PaymentRow[]>;
@@ -55,11 +57,19 @@ export function memorySource(data: Dataset): DashboardSource {
   );
 
   return {
-    async potTotals() {
+    async monthTotals(start, end) {
+      const before = (at: Date) => at < start;
+      const inside = (at: Date) => at >= start && at < end;
+      const paid = (keep: (at: Date) => boolean) =>
+        sum(payments.filter((payment) => keep(payment.paidAt)).map((payment) => payment.amount));
+      const spent = (keep: (at: Date) => boolean) =>
+        sum(data.expenses.filter((expense) => keep(expense.createdAt)).map((expense) => expense.amount));
       return {
         openingBalance: data.openingBalance,
-        paidIn: sum(payments.map((payment) => payment.amount)),
-        spent: sum(data.expenses.map((expense) => expense.amount)),
+        paidBefore: paid(before),
+        spentBefore: spent(before),
+        paidIn: paid(inside),
+        spent: spent(inside),
       };
     },
     async members() {
@@ -75,8 +85,11 @@ export function memorySource(data: Dataset): DashboardSource {
     async collectionsForMonth(month) {
       return data.collections.filter((collection) => collection.month === month);
     },
-    async firstCollectionMonth() {
-      return data.collections.map((collection) => collection.month).sort()[0] ?? null;
+    async firstMonth() {
+      return earliestMonth(
+        [...data.expenses.map((expense) => expense.createdAt), ...payments.map((payment) => payment.paidAt)],
+        data.collections.map((collection) => collection.month),
+      );
     },
     async latestExpenses(limit) {
       return newestFirst(data.expenses, (expense) => expense.createdAt).slice(0, limit);

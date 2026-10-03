@@ -36,16 +36,19 @@ import {
 } from "@/components/ui/item";
 import { Progress, ProgressLabel } from "@/components/ui/progress";
 import { BotCommand } from "@/components/roomly/bot-command";
-import { MonthSwitcher } from "@/components/roomly/month-switcher";
+import { MonthSwitcher, monthHref } from "@/components/roomly/month-switcher";
 import { PageBody, PageHeader } from "@/components/roomly/page-shell";
 import { PaymentItems } from "@/components/roomly/payment-items";
+import { PotCard } from "@/components/roomly/pot-card";
 import { StatusBadge } from "@/components/roomly/status-badge";
+import { bsMonthBounds } from "@/lib/bs";
 import { dashboardSource } from "@/lib/dashboard/source";
-import { stillOwed } from "@/lib/dashboard/standings";
+import { monthPot, potSummary, stillOwed } from "@/lib/dashboard/standings";
 import {
   collectionView,
   earlierOwedLine,
   paymentView,
+  potView,
   type CollectionView,
   type PaymentView,
 } from "@/lib/dashboard/views";
@@ -59,14 +62,17 @@ export default async function CollectionsPage({
   const { month: monthParam, preview } = await searchParams;
   const now = new Date();
   const month = resolveMonth(monthParam, now);
+  const { start, end } = bsMonthBounds(month);
   const source = await dashboardSource(preview, now);
-  const [collections, allCollections, members, payments, firstMonth] = await Promise.all([
+  const [totals, collections, allCollections, members, payments, firstMonth] = await Promise.all([
+    source.monthTotals(start, end),
     source.collectionsForMonth(month),
     source.allCollections(),
     source.members(),
     source.paymentsForMonth(month),
-    source.firstCollectionMonth(),
+    source.firstMonth(),
   ]);
+  const pot = potView(potSummary(monthPot(totals), members.length), month, isCurrentMonth(month, now));
   const earlier = stillOwed(allCollections, members).filter(
     (share) => share.month < month
   );
@@ -75,9 +81,17 @@ export default async function CollectionsPage({
     <>
       <PageHeader
         title="Collections"
-        action={<MonthSwitcher month={month} now={now} floor={firstMonth} preview={preview} />}
+        action={
+          <MonthSwitcher
+            month={month}
+            now={now}
+            floor={firstMonth}
+            hrefFor={(target) => monthHref(target, preview)}
+          />
+        }
       />
       <PageBody>
+        <PotCard pot={pot} />
         {earlier.length > 0 && (
           <Alert variant="warning">
             <IconAlertTriangle />
@@ -101,7 +115,7 @@ export default async function CollectionsPage({
               {collections.map((row) => (
                 <CollectionCard
                   key={row.id}
-                  collection={collectionView(row, members)}
+                  collection={collectionView(row, members, now)}
                 />
               ))}
             </div>
@@ -150,7 +164,7 @@ function PaymentsCard({ month, payments }: { month: string; payments: PaymentVie
     <Card>
       <CardHeader>
         <CardTitle>Payments</CardTitle>
-        <CardDescription>Newest first</CardDescription>
+        <CardDescription>{`Toward ${monthName(month)} collections, newest first`}</CardDescription>
       </CardHeader>
       <CardContent>
         {payments.length === 0 ? (

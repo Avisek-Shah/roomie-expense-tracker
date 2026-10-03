@@ -19,13 +19,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { BotCommand } from "@/components/roomly/bot-command";
-import { DateRangePicker } from "@/components/roomly/date-range-picker";
 import { ExpenseItems } from "@/components/roomly/expense-items";
-import type { ExpensesQuery } from "@/components/roomly/expenses-href";
+import { expensesHref, type ExpensesQuery } from "@/components/roomly/expenses-href";
 import { MemberFilter } from "@/components/roomly/member-filter";
 import { MemberSpendCards } from "@/components/roomly/member-spend-cards";
+import { MonthSwitcher } from "@/components/roomly/month-switcher";
 import { PageBody, PageHeader } from "@/components/roomly/page-shell";
-import { kathmanduDay } from "@/lib/collections";
+import { bsMonthBounds } from "@/lib/bs";
 import { dashboardSource } from "@/lib/dashboard/source";
 import { sum } from "@/lib/dashboard/standings";
 import {
@@ -34,38 +34,48 @@ import {
   memberSpendViews,
   type ExpenseDayView,
 } from "@/lib/dashboard/views";
-import { dayRangeBounds, formatDayRange, resolveDayRange } from "@/lib/day-ranges";
 import { formatMoney } from "@/lib/format";
+import { isCurrentMonth, monthName, resolveMonth } from "@/lib/months";
 
 export const metadata: Metadata = { title: "Expenses" };
 
 export default async function ExpensesPage({
   searchParams,
 }: PageProps<"/expenses">) {
-  const { from, to, member: memberParam, preview } = await searchParams;
+  const { month: monthParam, member: memberParam, preview } = await searchParams;
   const now = new Date();
-  const today = kathmanduDay(now);
-  const range = resolveDayRange(from, to, today);
-  const { start, end } = dayRangeBounds(range);
+  const month = resolveMonth(monthParam, now);
+  const { start, end } = bsMonthBounds(month);
   const source = await dashboardSource(preview, now);
-  const [rows, members] = await Promise.all([source.expensesBetween(start, end), source.members()]);
+  const [rows, members, floor] = await Promise.all([
+    source.expensesBetween(start, end),
+    source.members(),
+    source.firstMonth(),
+  ]);
   const spenders = memberSpendViews(rows, members);
   const selected = spenders.find((spender) => spender.id === memberParam) ?? null;
-  const query: ExpensesQuery = { ...range, member: selected?.id ?? null, preview };
+  const query: ExpensesQuery = { month, member: selected?.id ?? null, preview };
   const expenses = selected ? rows.filter((row) => row.user.id === selected.id) : rows;
   const days = groupExpensesByDay(expenses, now);
   const total = formatMoney(sum(expenses.map((expense) => expense.amount)));
-  const rangeLabel = formatDayRange(range);
+  const monthLabel = monthName(month);
 
   return (
     <>
       <PageHeader
         title="Expenses"
-        action={<DateRangePicker {...query} today={today} />}
+        action={
+          <MonthSwitcher
+            month={month}
+            now={now}
+            floor={floor}
+            hrefFor={(target) => expensesHref({ ...query, month: target })}
+          />
+        }
       />
       <PageBody>
         {rows.length === 0 ? (
-          <ExpensesEmpty rangeLabel={rangeLabel} showHint={range.to === today} />
+          <ExpensesEmpty monthLabel={monthLabel} showHint={isCurrentMonth(month, now)} />
         ) : (
           <>
             <MemberSpendCards members={spenders} query={query} />
@@ -83,7 +93,7 @@ export default async function ExpensesPage({
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyTitle>
-                    {selected?.name} spent nothing in {rangeLabel}
+                    {selected?.name} spent nothing in {monthLabel}
                   </EmptyTitle>
                 </EmptyHeader>
               </Empty>
@@ -106,21 +116,21 @@ export default async function ExpensesPage({
   );
 }
 
-function ExpensesEmpty({ rangeLabel, showHint }: { rangeLabel: string; showHint: boolean }) {
+function ExpensesEmpty({ monthLabel, showHint }: { monthLabel: string; showHint: boolean }) {
   return (
     <Empty className="border">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <IconReceipt />
         </EmptyMedia>
-        <EmptyTitle>No expenses in {rangeLabel}</EmptyTitle>
+        <EmptyTitle>No expenses in {monthLabel}</EmptyTitle>
         <EmptyDescription>
           {showHint ? (
             <>
               In the group, send <BotCommand>200 milk</BotCommand>
             </>
           ) : (
-            "Nothing was recorded in these days."
+            "Nothing was recorded that month."
           )}
         </EmptyDescription>
       </EmptyHeader>

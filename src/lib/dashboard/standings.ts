@@ -1,6 +1,6 @@
 import { Prisma } from "../../generated/prisma/browser";
 import { displayName } from "../format";
-import type { CollectionRow, Decimal, PotTotals, UserRow } from "./rows";
+import type { CollectionRow, Decimal, MonthTotals, PotTotals, UserRow } from "./rows";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -68,6 +68,15 @@ export function stillOwed(collections: CollectionRow[], members: UserRow[]): Owe
       a.label.localeCompare(b.label) ||
       displayName(a.user).localeCompare(displayName(b.user)),
   );
+}
+
+// The opening pot is all history before the month; nothing is stored
+export function monthPot(totals: MonthTotals): PotTotals {
+  return {
+    openingBalance: totals.openingBalance.plus(totals.paidBefore).minus(totals.spentBefore),
+    paidIn: totals.paidIn,
+    spent: totals.spent,
+  };
 }
 
 export function potSummary(totals: PotTotals, memberCount: number): PotSummary {

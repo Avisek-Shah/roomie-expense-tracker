@@ -1,16 +1,5 @@
 import type { Prisma } from "../generated/prisma/client";
 
-// Collections are named by the roommates' calendar, not the server's.
-const KATHMANDU_MONTH = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Asia/Kathmandu",
-  year: "numeric",
-  month: "2-digit",
-});
-
-export function monthOf(date: Date): string {
-  return KATHMANDU_MONTH.format(date);
-}
-
 const KATHMANDU_DAY = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kathmandu",
   year: "numeric",

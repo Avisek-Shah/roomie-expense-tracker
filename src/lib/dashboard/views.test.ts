@@ -30,7 +30,7 @@ describe("collectionView", () => {
   };
 
   it("builds the card", () => {
-    expect(collectionView(wifi, members)).toEqual({
+    expect(collectionView(wifi, members, now)).toEqual({
       id: "c2",
       name: "Wifi",
       each: "Rs 1,500.00 each",
@@ -39,10 +39,10 @@ describe("collectionView", () => {
       collected: "Rs 4,700.00",
       target: "Rs 6,000.00",
       members: [
-        { id: "u4", name: "Jay", initials: "J", status: "extra", note: "Rs 200.00 extra · last paid 22 Sep" },
-        { id: "u3", name: "Mina", initials: "M", status: "paid", note: "Paid 16 Sep" },
+        { id: "u4", name: "Jay", initials: "J", status: "extra", note: "Rs 200.00 extra · last paid 6 Ashwin" },
+        { id: "u3", name: "Mina", initials: "M", status: "paid", note: "Paid 31 Bhadra" },
         { id: "u1", name: "Ram", initials: "R", status: "owes", note: "Owes Rs 1,500.00" },
-        { id: "u2", name: "Sita", initials: "S", status: "paid", note: "Paid 17 Sep" },
+        { id: "u2", name: "Sita", initials: "S", status: "paid", note: "Paid 1 Ashwin" },
       ],
     });
   });
@@ -58,11 +58,11 @@ describe("collectionView", () => {
         { id: "p4", userId: "u3", amount: d("1000"), paidAt: new Date("2026-09-19T12:45:00.000Z") },
       ],
     };
-    expect(collectionView(grocery, [mina]).members[0].note).toBe("Rs 3,000.00 of Rs 5,000.00 · last paid 19 Sep");
+    expect(collectionView(grocery, [mina], now).members[0].note).toBe("Rs 3,000.00 of Rs 5,000.00 · last paid 3 Ashwin");
   });
 
   it("has an empty roster before anyone posts", () => {
-    const view = collectionView(wifi, []);
+    const view = collectionView(wifi, [], now);
     expect(view.members).toEqual([]);
     expect(view.target).toBe("Rs 0.00");
   });
@@ -90,17 +90,20 @@ describe("groupExpensesByDay", () => {
     expect(days.map((day) => [day.label, day.expenses.map((row) => row.id)])).toEqual([
       ["Today", ["e1", "e2"]],
       ["Yesterday", ["e3"]],
-      ["Sun 20 Sep", ["e6"]],
+      ["Sun 4 Ashwin", ["e6"]],
     ]);
     expect(days[0].expenses[0]).toMatchObject({ who: "Ram", time: "8:10 AM", at: "Today 8:10 AM", amount: "Rs 200.00" });
   });
 });
 
 describe("potView", () => {
-  it("shows what is left and how it adds up", () => {
-    expect(potView(potSummary(totals("1000", "24700", "22460"), 4))).toEqual({
-      left: "Rs 3,240.00",
-      overBy: null,
+  it("shows what is left this month and how it adds up", () => {
+    expect(potView(potSummary(totals("1000", "24700", "22460"), 4), "2083-06", true)).toEqual({
+      title: "Ashwin 2083",
+      current: true,
+      over: false,
+      status: "Left",
+      headline: "Rs 3,240.00",
       opening: "Rs 1,000.00",
       paidIn: "Rs 24,700.00",
       spent: "Rs 22,460.00",
@@ -108,19 +111,39 @@ describe("potView", () => {
     });
   });
 
-  it("shows the overspend and the command to cover it", () => {
-    expect(potView(potSummary(totals("1000", "20000", "22800"), 4))).toMatchObject({
-      left: null,
-      overBy: "Rs 1,800.00",
+  it("shows this month's overspend and the command to cover it", () => {
+    expect(potView(potSummary(totals("1000", "20000", "22800"), 4), "2083-06", true)).toMatchObject({
+      over: true,
+      status: "Over budget",
+      headline: "Over by Rs 1,800.00",
       overspent: { each: "Rs 450.00", command: "/collect extra 450" },
+    });
+  });
+
+  it("calls a past month's bottom line its closing", () => {
+    expect(potView(potSummary(totals("1000", "24700", "22460"), 4), "2083-05", false)).toMatchObject({
+      title: "Bhadra 2083",
+      over: false,
+      status: "Closing",
+      headline: "Rs 3,240.00",
+      overspent: null,
+    });
+  });
+
+  it("never offers /collect for a past overspent month", () => {
+    expect(potView(potSummary(totals("1000", "20000", "22800"), 4), "2083-05", false)).toMatchObject({
+      over: true,
+      status: "Closed over",
+      headline: "Closed over by Rs 1,800.00",
+      overspent: null,
     });
   });
 });
 
 describe("earlierOwedLine", () => {
   it("names the person, amount, collection and month", () => {
-    expect(earlierOwedLine({ user: ram, label: "wifi", month: "2026-08", amount: d("269.5") })).toBe(
-      "Ram still owes Rs 269.50 for Wifi (August 2026).",
+    expect(earlierOwedLine({ user: ram, label: "wifi", month: "2083-05", amount: d("269.5") })).toBe(
+      "Ram still owes Rs 269.50 for Wifi (Bhadra 2083).",
     );
   });
 });
@@ -166,11 +189,11 @@ describe("supplyViews", () => {
         id: "s3",
         item: "gas",
         name: "Gas",
-        since: "13 Sep",
+        since: "28 Bhadra",
         day: 12,
         history: [
-          { id: "s2", range: "22 Aug → 13 Sep", days: "22 days" },
-          { id: "s1", range: "15 Jul → 22 Aug", days: "38 days" },
+          { id: "s2", range: "6 Bhadra → 28 Bhadra", days: "22 days" },
+          { id: "s1", range: "31 Ashadh → 6 Bhadra", days: "38 days" },
         ],
       },
     ]);
@@ -179,7 +202,7 @@ describe("supplyViews", () => {
   it("counts the swap day as day 1 in Kathmandu time", () => {
     // 18:20Z on 23 Sep is already 24 Sep in Kathmandu
     expect(supplyViews([swap("s1", "rice", "2026-09-23T18:20:00.000Z")], now)[0]).toMatchObject({
-      since: "24 Sep",
+      since: "8 Ashwin",
       day: 1,
       history: [],
     });

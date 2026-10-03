@@ -1,7 +1,7 @@
 import type { Prisma } from "../generated/prisma/client";
+import { formatBsDay, KATHMANDU_OFFSET_MS } from "./bs";
 import { kathmanduDay } from "./collections";
-import { KATHMANDU_OFFSET_MS } from "./months";
-import { daysBetween, formatDayMonth } from "./swaps";
+import { daysBetween } from "./swaps";
 
 // A fixed table, so the output never depends on the server's locale data
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -24,7 +24,7 @@ export function formatDayLabel(date: Date, now: Date): string {
   if (age === 0) return "Today";
   if (age === 1) return "Yesterday";
   const weekday = WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()];
-  return `${weekday} ${formatDayMonth(day)}`;
+  return `${weekday} ${formatBsDay(date, now)}`;
 }
 
 export function formatWhen(date: Date, now: Date): string {

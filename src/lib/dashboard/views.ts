@@ -1,8 +1,9 @@
+import { formatBsDay } from "../bs";
 import { kathmanduDay } from "../collections";
 import { displayName, formatDayLabel, formatMoney, formatTime, formatWhen, initials } from "../format";
 import { capitalize } from "../messages";
 import { monthName } from "../months";
-import { daysBetween, formatDayMonth, lastedDays } from "../swaps";
+import { daysBetween, lastedDays } from "../swaps";
 import type { CollectionRow, ExpenseRow, PaymentRow, SwapRow, UserRow } from "./rows";
 import {
   collectionShares,
@@ -30,8 +31,11 @@ export type CollectionView = {
   members: MemberView[];
 };
 export type PotView = {
-  left: string | null;
-  overBy: string | null;
+  title: string;
+  current: boolean;
+  over: boolean;
+  status: string;
+  headline: string;
   opening: string;
   paidIn: string;
   spent: string;
@@ -115,8 +119,8 @@ export function earlierOwedLine(share: OwedShare): string {
   return `${displayName(share.user)} still owes ${formatMoney(share.amount)} for ${capitalize(share.label)} (${monthName(share.month)}).`;
 }
 
-function memberNote(share: MemberShare): string {
-  const lastPaid = share.lastPaidAt ? formatDayMonth(kathmanduDay(share.lastPaidAt)) : "";
+function memberNote(share: MemberShare, now: Date): string {
+  const lastPaid = share.lastPaidAt ? formatBsDay(share.lastPaidAt, now) : "";
   switch (share.status) {
     case "paid":
       return `Paid ${lastPaid}`;
@@ -129,7 +133,7 @@ function memberNote(share: MemberShare): string {
   }
 }
 
-export function collectionView(row: CollectionRow, members: UserRow[]): CollectionView {
+export function collectionView(row: CollectionRow, members: UserRow[], now: Date): CollectionView {
   const shares = collectionShares(row, members);
   return {
     id: row.id,
@@ -141,19 +145,25 @@ export function collectionView(row: CollectionRow, members: UserRow[]): Collecti
     target: formatMoney(row.amountPerPerson.times(members.length)),
     members: shares.map((share) => {
       const name = displayName(share.user);
-      return { id: share.user.id, name, initials: initials(name), status: share.status, note: memberNote(share) };
+      return { id: share.user.id, name, initials: initials(name), status: share.status, note: memberNote(share, now) };
     }),
   };
 }
 
-export function potView(pot: PotSummary): PotView {
+export function potView(pot: PotSummary, month: string, current: boolean): PotView {
+  const over = pot.shortBy !== null;
+  const overBy = pot.shortBy ? formatMoney(pot.shortBy) : "";
   return {
-    left: pot.shortBy ? null : formatMoney(pot.left),
-    overBy: pot.shortBy ? formatMoney(pot.shortBy) : null,
+    title: monthName(month),
+    current,
+    over,
+    status: current ? (over ? "Over budget" : "Left") : over ? "Closed over" : "Closing",
+    headline: over ? `${current ? "Over" : "Closed over"} by ${overBy}` : formatMoney(pot.left),
     opening: formatMoney(pot.openingBalance),
     paidIn: formatMoney(pot.paidIn),
     spent: formatMoney(pot.spent),
-    overspent: pot.collectEach
+    // A past month can no longer be topped up with /collect
+    overspent: current && pot.collectEach
       ? { each: formatMoney(pot.collectEach), command: `/collect extra ${pot.collectEach.toFixed(0)}` }
       : null,
   };
@@ -175,18 +185,19 @@ export function supplyViews(swaps: SwapRow[], now: Date): SupplyView[] {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([item, runs]) => {
       const days = runs.map((swap) => kathmanduDay(swap.swappedAt));
+      const labels = runs.map((swap) => formatBsDay(swap.swappedAt, now));
       const start = days.at(-1)!;
       return {
         id: runs.at(-1)!.id,
         item,
         name: capitalize(item),
-        since: formatDayMonth(start),
+        since: labels.at(-1)!,
         // The swap day itself is day 1
         day: daysBetween(start, kathmanduDay(now)) + 1,
         history: lastedDays(runs.map((swap) => swap.swappedAt))
           .map((length, index) => ({
             id: runs[index].id,
-            range: `${formatDayMonth(days[index])} → ${formatDayMonth(days[index + 1])}`,
+            range: `${labels[index]} → ${labels[index + 1]}`,
             days: dayCount(length),
           }))
           .reverse(),

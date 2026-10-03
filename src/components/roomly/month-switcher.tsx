@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { monthName, monthNav } from "@/lib/months";
 
-function monthHref(month: string, preview: string | string[] | undefined) {
+export function monthHref(month: string, preview: string | string[] | undefined) {
   const params = new URLSearchParams({ month });
   if (typeof preview === "string") params.set("preview", preview);
   return `?${params}`;
@@ -15,31 +15,31 @@ export function MonthSwitcher({
   month,
   now,
   floor,
-  preview,
+  hrefFor,
 }: {
   month: string;
   now: Date;
   floor: string | null;
-  preview?: string | string[];
+  hrefFor: (month: string) => string;
 }) {
   const { previous, next } = monthNav(month, now, floor);
 
   return (
     <ButtonGroup aria-label="Month">
-      <StepButton href={previous && monthHref(previous, preview)} label="Previous month">
+      <StepButton href={previous && hrefFor(previous)} label="Previous month">
         <IconChevronLeft />
       </StepButton>
       <ButtonGroupText aria-live="polite" className="justify-center md:min-w-36">
         {monthName(month)}
       </ButtonGroupText>
-      <StepButton href={next && monthHref(next, preview)} label="Next month">
+      <StepButton href={next && hrefFor(next)} label="Next month">
         <IconChevronRight />
       </StepButton>
     </ButtonGroup>
   );
 }
 
-// No future months, and none before the first collection
+// No future months, and none before the first record
 function StepButton({ href, label, children }: { href: string | null; label: string; children: ReactNode }) {
   if (!href) {
     return (

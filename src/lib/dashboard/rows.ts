@@ -14,3 +14,10 @@ export type PaymentRow = ContributionRow & {
 };
 export type SwapRow = Pick<Swap, "id" | "item" | "swappedAt">;
 export type PotTotals = { openingBalance: Decimal; paidIn: Decimal; spent: Decimal };
+export type MonthTotals = {
+  openingBalance: Decimal;
+  paidBefore: Decimal;
+  spentBefore: Decimal;
+  paidIn: Decimal;
+  spent: Decimal;
+};

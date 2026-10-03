@@ -39,8 +39,9 @@ import { PaymentItems } from "@/components/roomly/payment-items";
 import { OverBudgetAlert, PotCard } from "@/components/roomly/pot-card";
 import { RefreshButton } from "@/components/roomly/refresh-button";
 import { SupplyIcon } from "@/components/roomly/supply-icon";
+import { bsMonthBounds, bsMonthOf } from "@/lib/bs";
 import { dashboardSource } from "@/lib/dashboard/source";
-import { potSummary, stillOwed } from "@/lib/dashboard/standings";
+import { monthPot, potSummary, stillOwed } from "@/lib/dashboard/standings";
 import {
   expenseView,
   owedView,
@@ -59,17 +60,19 @@ const LATEST_LIMIT = 5;
 export default async function HomePage({ searchParams }: PageProps<"/">) {
   const { preview } = await searchParams;
   const now = new Date();
+  const month = bsMonthOf(now);
+  const { start, end } = bsMonthBounds(month);
   const source = await dashboardSource(preview, now);
   const [totals, members, collections, latestExpenses, latestPayments, swaps] =
     await Promise.all([
-      source.potTotals(),
+      source.monthTotals(start, end),
       source.members(),
       source.allCollections(),
       source.latestExpenses(LATEST_LIMIT),
       source.latestPayments(LATEST_LIMIT),
       source.swaps(),
     ]);
-  const pot = potView(potSummary(totals, members.length));
+  const pot = potView(potSummary(monthPot(totals), members.length), month, true);
   const owed = stillOwed(collections, members).map(owedView);
 
   return (

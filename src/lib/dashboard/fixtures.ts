@@ -1,6 +1,5 @@
 import { Prisma } from "../../generated/prisma/browser";
-import { monthOf } from "../collections";
-import { shiftMonth } from "../months";
+import { bsMonthOf, shiftBsMonth } from "../bs";
 import type { CollectionRow, ContributionRow, Decimal, ExpenseRow, SwapRow, UserRow } from "./rows";
 
 export type DatasetName = "default" | "empty" | "unpaid" | "settled" | "low" | "overspent" | "day-one";
@@ -87,8 +86,8 @@ const CURRENT_MONTH_COLLECTIONS = ["c1", "c2", "c3"];
 // Rows are placed relative to now, so "Today" and this month always have data
 export function buildDataset(name: DatasetName, now: Date): Dataset {
   const ago = ([days, hours]: At) => new Date(now.getTime() - (days * 24 + hours) * HOUR_MS);
-  const current = monthOf(now);
-  const previous = shiftMonth(current, -1);
+  const current = bsMonthOf(now);
+  const previous = shiftBsMonth(current, -1);
 
   const expense = ([id, user, description, amount, at]: ExpenseSeed): ExpenseRow => ({
     id,

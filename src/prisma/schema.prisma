@@ -29,13 +29,13 @@ model Group {
   swaps          Swap[]
 }
 
-// One round of collecting, like September's grocery or a gas cylinder.
+// One round of collecting, like Ashwin's grocery or a gas cylinder.
 model Collection {
   id                String         @id @default(cuid())
   groupId           String
   // Stored lowercase so "Grocery" and "grocery" cannot both exist.
   label             String
-  // "YYYY-MM" in Asia/Kathmandu: a name for the month, not a timestamp.
+  // BS month key like "2083-06": a name for the month, not a timestamp.
   month             String
   amountPerPerson   Decimal        @db.Decimal(12, 2)
   // Only used to recognise a redelivered /collect message.

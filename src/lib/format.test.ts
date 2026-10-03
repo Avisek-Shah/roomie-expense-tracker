@@ -38,9 +38,15 @@ describe("formatDayLabel", () => {
     ["2026-09-23T18:15:00.000Z", "Today"],
     ["2026-09-23T18:14:59.000Z", "Yesterday"],
     ["2026-09-23T12:57:00.000Z", "Yesterday"],
-    ["2026-09-20T03:30:00.000Z", "Sun 20 Sep"],
+    ["2026-09-20T03:30:00.000Z", "Sun 4 Ashwin"],
   ])("labels %s as %s", (utc, label) => {
     expect(formatDayLabel(new Date(utc), now)).toBe(label);
+  });
+
+  it("adds the BS year when it is not this year", () => {
+    expect(formatDayLabel(new Date("2027-04-13T06:00:00.000Z"), new Date("2027-04-20T06:00:00.000Z"))).toBe(
+      "Tue 30 Chaitra 2083",
+    );
   });
 });
 
@@ -50,7 +56,7 @@ describe("formatWhen", () => {
   });
 
   it("joins older days with a comma", () => {
-    expect(formatWhen(new Date("2026-09-20T03:30:00.000Z"), now)).toBe("Sun 20 Sep, 9:15 AM");
+    expect(formatWhen(new Date("2026-09-20T03:30:00.000Z"), now)).toBe("Sun 4 Ashwin, 9:15 AM");
   });
 });
 

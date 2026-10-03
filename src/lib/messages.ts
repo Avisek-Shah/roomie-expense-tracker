@@ -1,8 +1,8 @@
 import type { Prisma } from "../generated/prisma/client";
-import { kathmanduDay } from "./collections";
+import { bsMonthName, formatBsDay } from "./bs";
 import { type CommandProblemReason, MAX_LABEL_LENGTH } from "./parseCommand";
 import type { ParsedItem, Problem, ProblemReason } from "./parseMessage";
-import { formatDayMonth, lastedDays, type SwapProblemReason } from "./swaps";
+import { lastedDays, type SwapProblemReason } from "./swaps";
 
 /**
  * Every piece of text the bot sends lives here, so `/help` and the error
@@ -32,6 +32,7 @@ Good to know:
 
 Collections and payments:
 - One person creates the month's collection (amount is per person): /collect grocery 1500
+- Months follow the Nepali calendar (BS): a collection belongs to the BS month it was created in.
 - Everyone records their own payment: /paid 1500 grocery   (partial payments add up)
 - Paid a shared bill for everyone? Post it as a normal expense (1078 wifi); the others then /paid their share.
 - Typo in /paid? Edit the message. To remove it, edit it to "cancel".
@@ -124,11 +125,11 @@ export function formatCommandReject(reason: CommandProblemReason, format: string
 }
 
 export function formatCollectionCreated(collection: CollectionSummary): string {
-  return `Created: ${collection.label}, ${money(collection.amountPerPerson)} each for ${collection.month}`;
+  return `Created: ${collection.label}, ${money(collection.amountPerPerson)} each for ${bsMonthName(collection.month)}`;
 }
 
 export function formatCollectionExists(collection: CollectionSummary): string {
-  return `There's already a "${collection.label}" collection for ${collection.month} (${money(collection.amountPerPerson)} each). Nothing changed.`;
+  return `There's already a "${collection.label}" collection for ${bsMonthName(collection.month)} (${money(collection.amountPerPerson)} each). Nothing changed.`;
 }
 
 export function formatPaymentStatus(
@@ -137,7 +138,7 @@ export function formatPaymentStatus(
   paid: Prisma.Decimal,
 ): string {
   const due = collection.amountPerPerson;
-  const status = `${name}: ${collection.label} (${collection.month}), ${money(paid)} of ${money(due)}`;
+  const status = `${name}: ${collection.label} (${bsMonthName(collection.month)}), ${money(paid)} of ${money(due)}`;
 
   if (paid.lt(due)) return `${status}, ${money(due.minus(paid))} still to pay`;
   if (paid.eq(due)) return `${status}, paid in full`;
@@ -165,10 +166,10 @@ export function formatUnknownCollection(
   monthCollections: { label: string; month: string }[],
 ): string {
   if (monthCollections.length === 0) {
-    return `There are no collections for ${month} yet. Create one with: ${COLLECT_FORMAT}`;
+    return `There are no collections for ${bsMonthName(month)} yet. Create one with: ${COLLECT_FORMAT}`;
   }
 
-  const open = monthCollections.map((collection) => `${collection.label} (${collection.month})`);
+  const open = monthCollections.map((collection) => `${collection.label} (${bsMonthName(collection.month)})`);
   return `I don't see a "${label}" collection. Open collections: ${open.join(", ")}. To create one: ${COLLECT_FORMAT}`;
 }
 
@@ -204,7 +205,9 @@ export function formatSwapSaved(item: string, swapDates: Date[]): string {
   if (days === undefined) return formatSwapFirst(item);
   if (days === 0) return formatSwapSameDay(item);
 
-  const [from, to] = swapDates.slice(-2).map((date) => formatDayMonth(kathmanduDay(date)));
+  const latest = swapDates.at(-1)!;
+  // The year shows only when the earlier swap was in another BS year
+  const [from, to] = swapDates.slice(-2).map((date) => formatBsDay(date, latest));
   return formatSwapLasted(item, days, from, to);
 }
 

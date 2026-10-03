@@ -1,105 +1,86 @@
 import { describe, expect, it } from "vitest";
 
-import { monthOf } from "./collections";
-import { isCurrentMonth, monthName, monthNav, monthRange, resolveMonth, shiftMonth } from "./months";
+import { earliestMonth, isCurrentMonth, monthName, monthNav, resolveMonth } from "./months";
 
-describe("monthRange", () => {
-  it("starts and ends at Kathmandu midnight", () => {
-    const { start, end } = monthRange("2026-09");
-    expect(start.toISOString()).toBe("2026-08-31T18:15:00.000Z");
-    expect(end.toISOString()).toBe("2026-09-30T18:15:00.000Z");
-  });
-
-  it("rolls December into January", () => {
-    expect(monthRange("2026-12").end.toISOString()).toBe("2026-12-31T18:15:00.000Z");
-  });
-
-  it("rolls January back into December", () => {
-    expect(monthRange("2026-01").start.toISOString()).toBe("2025-12-31T18:15:00.000Z");
-  });
-
-  it.each(["2026-01", "2026-02", "2028-02", "2026-09", "2026-12"])("agrees with monthOf for %s", (month) => {
-    const { start, end } = monthRange(month);
-    expect(monthOf(start)).toBe(month);
-    expect(monthOf(new Date(end.getTime() - 1))).toBe(month);
-    expect(monthOf(end)).toBe(shiftMonth(month, 1));
-  });
-});
-
-describe("shiftMonth", () => {
-  it.each([
-    ["2026-12", 1, "2027-01"],
-    ["2026-01", -1, "2025-12"],
-    ["2026-09", 0, "2026-09"],
-    ["2026-03", -14, "2025-01"],
-  ])("shifts %s by %i to %s", (month, delta, expected) => {
-    expect(shiftMonth(month, delta)).toBe(expected);
-  });
-});
+// 10 Ashwin 2083 in Kathmandu
+const now = new Date("2026-09-26T06:00:00.000Z");
 
 describe("resolveMonth", () => {
-  const now = new Date("2026-09-26T06:00:00.000Z");
-
   it.each([
-    [undefined, "2026-09"],
-    ["2026-08", "2026-08"],
-    ["2025-12", "2025-12"],
-    ["2026-10", "2026-09"],
-    ["2026-13", "2026-09"],
-    ["2026-9", "2026-09"],
-    ["1999-01", "2026-09"],
-    ["abc", "2026-09"],
-    [["2026-08", "2026-07"], "2026-09"],
+    [undefined, "2083-06"],
+    ["2083-05", "2083-05"],
+    ["2083-01", "2083-01"],
+    ["2083-07", "2083-06"],
+    ["2083-13", "2083-06"],
+    ["2083-00", "2083-06"],
+    ["2083-6", "2083-06"],
+    ["2082-12", "2083-06"],
+    ["2100-01", "2083-06"],
+    ["", "2083-06"],
+    ["abc", "2083-06"],
+    [["2083-05", "2083-04"], "2083-06"],
   ])("reads %j as %s", (param, expected) => {
     expect(resolveMonth(param, now)).toBe(expected);
   });
 
-  it("accepts October once it is October in Kathmandu", () => {
-    expect(resolveMonth("2026-10", new Date("2026-09-30T18:15:00.000Z"))).toBe("2026-10");
+  it("accepts Kartik once it is Kartik in Kathmandu", () => {
+    expect(resolveMonth("2083-07", new Date("2026-10-17T18:15:00.000Z"))).toBe("2083-07");
   });
 });
 
 describe("isCurrentMonth", () => {
   it("flips at Kathmandu midnight, not UTC midnight", () => {
-    expect(isCurrentMonth("2026-09", new Date("2026-09-30T18:14:59.999Z"))).toBe(true);
-    expect(isCurrentMonth("2026-09", new Date("2026-09-30T18:15:00.000Z"))).toBe(false);
-    expect(isCurrentMonth("2026-10", new Date("2026-09-30T18:15:00.000Z"))).toBe(true);
+    expect(isCurrentMonth("2083-06", new Date("2026-10-17T18:14:59.999Z"))).toBe(true);
+    expect(isCurrentMonth("2083-06", new Date("2026-10-17T18:15:00.000Z"))).toBe(false);
+    expect(isCurrentMonth("2083-07", new Date("2026-10-17T18:15:00.000Z"))).toBe(true);
   });
 });
 
 describe("monthNav", () => {
-  const now = new Date("2026-09-26T06:00:00.000Z");
-
   it("has no next month on the current month", () => {
-    expect(monthNav("2026-09", now, "2025-01")).toEqual({ previous: "2026-08", next: null });
+    expect(monthNav("2083-06", now, "2083-01")).toEqual({ previous: "2083-05", next: null });
   });
 
   it("steps both ways from a past month", () => {
-    expect(monthNav("2026-08", now, "2025-01")).toEqual({ previous: "2026-07", next: "2026-09" });
+    expect(monthNav("2083-05", now, "2083-01")).toEqual({ previous: "2083-04", next: "2083-06" });
   });
 
   it("crosses the year boundary", () => {
-    expect(monthNav("2026-01", now, "2025-01")).toEqual({ previous: "2025-12", next: "2026-02" });
+    expect(monthNav("2083-01", now, "2082-06")).toEqual({ previous: "2082-12", next: "2083-02" });
   });
 
-  it("stops at the first month with a collection", () => {
-    expect(monthNav("2026-06", now, "2026-06")).toEqual({ previous: null, next: "2026-07" });
+  it("stops at the first month with a record", () => {
+    expect(monthNav("2083-04", now, "2083-04")).toEqual({ previous: null, next: "2083-05" });
   });
 
-  it("has no earlier month before the first collection", () => {
-    expect(monthNav("2026-03", now, "2026-06")).toEqual({ previous: null, next: "2026-04" });
+  it("has no earlier month before the first record", () => {
+    expect(monthNav("2083-02", now, "2083-04")).toEqual({ previous: null, next: "2083-03" });
   });
 
-  it("goes nowhere back without any collection", () => {
-    expect(monthNav("2026-09", now, null)).toEqual({ previous: null, next: null });
+  it("goes nowhere back without any record", () => {
+    expect(monthNav("2083-06", now, null)).toEqual({ previous: null, next: null });
   });
 });
 
 describe("monthName", () => {
-  it.each([
-    ["2026-09", "September 2026"],
-    ["2027-01", "January 2027"],
-  ])("names %s as %s", (month, name) => {
-    expect(monthName(month)).toBe(name);
+  it("names the BS month and year", () => {
+    expect(monthName("2083-06")).toBe("Ashwin 2083");
+  });
+});
+
+describe("earliestMonth", () => {
+  it("picks the oldest of record times and collection months", () => {
+    const kartik = new Date("2026-10-20T06:00:00.000Z");
+    const bhadra = new Date("2026-08-20T06:00:00.000Z");
+    expect(earliestMonth([kartik, bhadra], ["2083-06"])).toBe("2083-05");
+    expect(earliestMonth([kartik], ["2083-04"])).toBe("2083-04");
+  });
+
+  it("buckets a record by Kathmandu time", () => {
+    expect(earliestMonth([new Date("2026-09-16T18:15:00.000Z")], [])).toBe("2083-06");
+  });
+
+  it("is null without records", () => {
+    expect(earliestMonth([], [])).toBeNull();
   });
 });

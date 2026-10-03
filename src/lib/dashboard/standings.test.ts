@@ -5,6 +5,7 @@ import type { CollectionRow, ContributionRow, UserRow } from "./rows";
 import {
   collectionShares,
   deriveMembers,
+  monthPot,
   potSummary,
   shareStatus,
   stillOwed,
@@ -131,5 +132,31 @@ describe("potSummary", () => {
 
   it("has no per-person amount without members", () => {
     expect(potSummary(totals("0", "0", "1000"), 0).collectEach).toBeNull();
+  });
+});
+
+describe("monthPot", () => {
+  const month = (paidBefore: string, spentBefore: string, paidIn: string, spent: string) =>
+    monthPot({ openingBalance: d("1000"), paidBefore: d(paidBefore), spentBefore: d(spentBefore), paidIn: d(paidIn), spent: d(spent) });
+
+  it("opens with everything before the month", () => {
+    const pot = month("6000", "200", "3000", "450.75");
+    expect([pot.openingBalance, pot.paidIn, pot.spent].map((amount) => amount.toFixed(2))).toEqual([
+      "6800.00",
+      "3000.00",
+      "450.75",
+    ]);
+    expect(potSummary(pot, 4).left.toFixed(2)).toBe("9349.25");
+  });
+
+  it("lets an overspent month close below zero", () => {
+    const summary = potSummary(month("0", "0", "500", "2300.50"), 4);
+    expect(summary.left.toFixed(2)).toBe("-800.50");
+    expect(summary.shortBy?.toFixed(2)).toBe("800.50");
+    expect(summary.collectEach?.toFixed(0)).toBe("201");
+  });
+
+  it("closes an empty month at its opening", () => {
+    expect(potSummary(month("9500", "750.50", "0", "0"), 4).left.toFixed(2)).toBe("9749.50");
   });
 });

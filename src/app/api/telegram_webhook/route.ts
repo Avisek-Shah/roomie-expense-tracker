@@ -2,7 +2,8 @@ import { Bot, webhookCallback, type Context } from "grammy";
 import type { Chat, User } from "grammy/types";
 
 import { Prisma } from "@/generated/prisma/client";
-import { monthOf, pickCollection } from "@/lib/collections";
+import { bsMonthOf } from "@/lib/bs";
+import { pickCollection } from "@/lib/collections";
 import {
   COLLECT_FORMAT,
   COLLECTION_EDIT_TEXT,
@@ -158,7 +159,7 @@ async function findPaymentCollection(
 }
 
 async function unknownCollectionReply(groupId: string, label: string, sentAt: Date) {
-  const month = monthOf(sentAt);
+  const month = bsMonthOf(sentAt);
   const monthCollections = await prisma.collection.findMany({
     where: { groupId, month },
     orderBy: { createdAt: "asc" },
@@ -194,7 +195,7 @@ bot.command("collect", async (ctx) => {
     const { groupId } = await upsertParticipants(sender.chat, sender.from);
     const telegramMessageId = BigInt(ctx.msg.message_id);
     // The send time, so a redelivered message lands in the right month.
-    const month = monthOf(new Date(ctx.msg.date * 1000));
+    const month = bsMonthOf(new Date(ctx.msg.date * 1000));
 
     const [created] = await prisma.collection.createManyAndReturn({
       data: [
