@@ -2,13 +2,13 @@ import { NextRequest } from "next/server";
 import { getRedirectUrl, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { authConfig, SESSION_COOKIE, signSession } from "./lib/auth/token";
+import { SESSION_COOKIE, sessionKey, signSession } from "./lib/auth/token";
 import { config, proxy } from "./proxy";
 
-const env = { ROOM_PASSWORD: "correct horse battery", SESSION_SECRET: "s".repeat(32) };
+const env = { SESSION_SECRET: "s".repeat(32) };
+const room = { groupId: "cmroom123", version: 1 };
 
 beforeEach(() => {
-  vi.stubEnv("ROOM_PASSWORD", env.ROOM_PASSWORD);
   vi.stubEnv("SESSION_SECRET", env.SESSION_SECRET);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -20,6 +20,7 @@ describe("proxy matcher", () => {
 
   it.each([
     "/login",
+    "/setup",
     "/api/telegram_webhook",
     "/_next/static/chunks/app.js",
     "/sw.js",
@@ -42,13 +43,13 @@ describe("proxy", () => {
 
   it("lets a valid session through", () => {
     const request = new NextRequest("https://roomly.test/expenses");
-    request.cookies.set(SESSION_COOKIE, signSession(Date.now(), authConfig(env).key));
+    request.cookies.set(SESSION_COOKIE, signSession(room, Date.now(), sessionKey(env)));
     expect(getRedirectUrl(proxy(request))).toBeNull();
   });
 
   it("sends a forged session to login", () => {
     const request = new NextRequest("https://roomly.test/expenses");
-    request.cookies.set(SESSION_COOKIE, `${Date.now()}.forged`);
+    request.cookies.set(SESSION_COOKIE, `cmroom123.1.${Date.now()}.forged`);
     expect(getRedirectUrl(proxy(request))).toBe("https://roomly.test/login?next=%2Fexpenses");
   });
 });

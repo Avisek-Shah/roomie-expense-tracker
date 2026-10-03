@@ -7,11 +7,19 @@ export async function resetDatabase(): Promise<void> {
   const [{ name }] = await prisma.$queryRaw<{ name: string }[]>`SELECT current_database() AS name`;
   // Last guard before wiping: only ever a _test database
   if (!name.endsWith("_test")) throw new Error(`Refusing to wipe "${name}"`);
-  await prisma.$executeRaw`TRUNCATE "Contribution", "Expense", "Swap", "Collection", "User", "Group" CASCADE`;
+  await prisma.$executeRaw`TRUNCATE "Contribution", "Expense", "Swap", "Collection", "User", "Group", "RoomSetup" CASCADE`;
 }
 
-export function addGroup(telegramChatId: string, openingBalance = "0") {
-  return prisma.group.create({ data: { telegramChatId, openingBalance } });
+type RoomLogin = { slug?: string; passwordHash?: string };
+
+export function addGroup(telegramChatId: string, openingBalance = "0", login: RoomLogin = {}) {
+  return prisma.group.create({ data: { telegramChatId, openingBalance, ...login } });
+}
+
+export function addRoomSetup(slug = "test-room", expiresAt = new Date(Date.now() + 60_000)) {
+  return prisma.roomSetup.create({
+    data: { codeHash: `hash-${nextId()}`, slug, passwordHash: "scrypt$a$b", expiresAt },
+  });
 }
 
 export function addUser(displayName: string | null, username: string | null = null) {

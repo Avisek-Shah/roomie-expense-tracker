@@ -1,61 +1,64 @@
 import { describe, expect, it } from "vitest";
 
-import { authConfig, passwordMatches, safeNextPath, SESSION_MAX_AGE_S, signSession, verifySession } from "./token";
+import { safeNextPath, SESSION_MAX_AGE_S, sessionKey, signSession, verifySession } from "./token";
 
-const env = { ROOM_PASSWORD: "correct horse battery", SESSION_SECRET: "s".repeat(32) };
-const { key } = authConfig(env);
+const key = sessionKey({ SESSION_SECRET: "s".repeat(32) });
+const room = { groupId: "cmroom123", version: 3 };
 const now = Date.parse("2026-09-27T06:00:00.000Z");
 const DAY_MS = 86_400_000;
 
-describe("authConfig", () => {
-  it.each([
-    [{ ...env, ROOM_PASSWORD: "short" }],
-    [{ ...env, SESSION_SECRET: "short" }],
-    [{}],
-  ])("refuses a weak or missing setup: %j", (bad) => {
-    expect(() => authConfig(bad)).toThrow("ROOM_PASSWORD (12+ characters) and SESSION_SECRET (32+ characters)");
+describe("sessionKey", () => {
+  it.each([[{ SESSION_SECRET: "short" }], [{}]])("refuses a weak or missing secret: %j", (env) => {
+    expect(() => sessionKey(env)).toThrow("Set SESSION_SECRET (32+ characters)");
+  });
+
+  it("needs no room password", () => {
+    expect(() => sessionKey({ SESSION_SECRET: "s".repeat(32) })).not.toThrow();
   });
 });
 
 describe("verifySession", () => {
-  it("accepts its own fresh token", () => {
-    expect(verifySession(signSession(now, key), key, now + DAY_MS)).toBe(true);
+  it("returns the room and version of its own fresh token", () => {
+    expect(verifySession(signSession(room, now, key), key, now + DAY_MS)).toEqual(room);
   });
 
   it("expires after 90 days", () => {
-    const token = signSession(now, key);
-    expect(verifySession(token, key, now + SESSION_MAX_AGE_S * 1000 - 1)).toBe(true);
-    expect(verifySession(token, key, now + SESSION_MAX_AGE_S * 1000)).toBe(false);
+    const token = signSession(room, now, key);
+    expect(verifySession(token, key, now + SESSION_MAX_AGE_S * 1000 - 1)).toEqual(room);
+    expect(verifySession(token, key, now + SESSION_MAX_AGE_S * 1000)).toBeNull();
   });
 
-  it("ends every session when the password changes", () => {
-    const { key: newKey } = authConfig({ ...env, ROOM_PASSWORD: "a brand new passphrase" });
-    expect(verifySession(signSession(now, key), newKey, now)).toBe(false);
+  it("rejects a token signed with another secret", () => {
+    const otherKey = sessionKey({ SESSION_SECRET: "t".repeat(32) });
+    expect(verifySession(signSession(room, now, otherKey), key, now)).toBeNull();
   });
 
   it("allows a little clock drift but not a far-future date", () => {
-    expect(verifySession(signSession(now + 30_000, key), key, now)).toBe(true);
-    expect(verifySession(signSession(now + DAY_MS, key), key, now)).toBe(false);
+    expect(verifySession(signSession(room, now + 30_000, key), key, now)).toEqual(room);
+    expect(verifySession(signSession(room, now + DAY_MS, key), key, now)).toBeNull();
   });
 
-  it("rejects a token whose date was changed", () => {
-    const [, mac] = signSession(now, key).split(".");
-    expect(verifySession(`${now + DAY_MS}.${mac}`, key, now + DAY_MS)).toBe(false);
+  it.each([
+    ["room", (parts: string[]) => ["cmother456", ...parts.slice(1)]],
+    ["version", (parts: string[]) => [parts[0], "4", ...parts.slice(2)]],
+    ["date", (parts: string[]) => [parts[0], parts[1], String(now + DAY_MS), parts[3]]],
+  ])("rejects a token whose %s was changed", (_part, change) => {
+    const forged = change(signSession(room, now, key).split(".")).join(".");
+    expect(verifySession(forged, key, now + DAY_MS)).toBeNull();
   });
 
-  it.each([[undefined], [""], ["garbage"], [`${now}`], [`${now}.`], ["abc.def"], [`${now}.sig.extra`]])(
-    "rejects %j",
-    (token) => {
-      expect(verifySession(token, key, now)).toBe(false);
-    },
-  );
-});
-
-describe("passwordMatches", () => {
-  it("matches only the exact password", () => {
-    expect(passwordMatches("correct horse battery", env.ROOM_PASSWORD)).toBe(true);
-    expect(passwordMatches("correct horse battery ", env.ROOM_PASSWORD)).toBe(false);
-    expect(passwordMatches("", env.ROOM_PASSWORD)).toBe(false);
+  it.each([
+    [undefined],
+    [""],
+    ["garbage"],
+    [`${now}.sig`],
+    [`cmroom123.3.${now}`],
+    [`cmroom123.3.${now}.`],
+    [`cmroom123.x.${now}.sig`],
+    [`cm.room.3.${now}.sig`],
+    [`.3.${now}.sig`],
+  ])("rejects %j", (token) => {
+    expect(verifySession(token, key, now)).toBeNull();
   });
 });
 

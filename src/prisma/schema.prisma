@@ -18,15 +18,32 @@ model User {
 }
 
 model Group {
-  id             String         @id @default(cuid())
-  telegramChatId String         @unique
-  name           String?
+  id                String         @id @default(cuid())
+  telegramChatId    String         @unique
+  name              String?
   // Cash in the pot before Roomly's first record; set once by hand.
-  openingBalance Decimal        @default(0) @db.Decimal(12, 2)
-  expenses       Expense[]
-  collections    Collection[]
-  contributions  Contribution[]
-  swaps          Swap[]
+  openingBalance    Decimal        @default(0) @db.Decimal(12, 2)
+  // The room name people type at login; null until an admin claims the group.
+  slug              String?        @unique
+  passwordHash      String?
+  // Bumped on a password reset, so every older login cookie stops working.
+  sessionVersion    Int            @default(1)
+  failedLogins      Int            @default(0)
+  loginBlockedUntil DateTime?
+  expenses          Expense[]
+  collections       Collection[]
+  contributions     Contribution[]
+  swaps             Swap[]
+}
+
+// A room waiting for a group admin to send its one-time code to the bot.
+model RoomSetup {
+  id           String   @id @default(cuid())
+  // Only the hash, so a database leak never exposes a live code.
+  codeHash     String   @unique
+  slug         String
+  passwordHash String
+  expiresAt    DateTime
 }
 
 // One round of collecting, like Ashwin's grocery or a gas cylinder.

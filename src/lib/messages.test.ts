@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Prisma } from "../generated/prisma/browser";
 import {
+  ADMINS_ONLY_TEXT,
   COLLECT_FORMAT,
   COLLECTION_EDIT_TEXT,
   describeProblem,
@@ -9,13 +10,16 @@ import {
   formatCollectionExists,
   formatCollectionNotCreated,
   formatCommandReject,
+  formatDashboardLink,
   formatEditNotApplied,
   formatEditReject,
+  formatLinkResult,
   formatPaymentRemoved,
   formatPaymentStatus,
   formatPaymentUpdated,
   formatRemoved,
   formatReject,
+  formatSetupHint,
   formatSwapFirst,
   formatSwapHint,
   formatSwapLasted,
@@ -279,6 +283,67 @@ describe("messages: edited swaps", () => {
   it("says a bad /new edit kept the old values", () => {
     expect(formatEditNotApplied(formatSwapHint("too_many"))).toBe(
       "Edit not applied, old values kept.\nUse one word: /new <item>",
+    );
+  });
+});
+
+describe("messages: rooms", () => {
+  const app = "https://roomly.app";
+
+  it("points to the dashboard in the help text", () => {
+    expect(HELP_TEXT).toContain("/dashboard");
+  });
+
+  it.each([
+    [
+      { kind: "created", slug: "baneshwor-flat" },
+      '✅ Roomly is connected. This group is the room "baneshwor-flat".\nLog in: https://roomly.app/login?room=baneshwor-flat\nSend expenses like: 200 milk. Type /help for more.',
+    ],
+    [
+      { kind: "claimed", slug: "baneshwor-flat" },
+      '✅ This group is now the room "baneshwor-flat". Your old records are kept.\nLog in: https://roomly.app/login?room=baneshwor-flat',
+    ],
+    [
+      { kind: "reset", slug: "baneshwor-flat" },
+      '🔑 New password set for "baneshwor-flat". Everyone needs to log in again:\nhttps://roomly.app/login?room=baneshwor-flat',
+    ],
+    [
+      { kind: "nameTaken", slug: "baneshwor-flat" },
+      'Another room already uses the name "baneshwor-flat". Make a new setup link with another name: https://roomly.app/setup',
+    ],
+    [
+      { kind: "otherRoom", slug: "thamel-flat" },
+      'This group is already the room "thamel-flat". To reset its password, set up again with that name: https://roomly.app/setup',
+    ],
+    [
+      { kind: "expired" },
+      "This setup link has expired or was already used. Make a new one: https://roomly.app/setup",
+    ],
+  ] as const)("replies to %j", (result, reply) => {
+    expect(formatLinkResult(result, app)).toBe(reply);
+  });
+
+  it("builds links from an app URL with a trailing slash", () => {
+    expect(formatDashboardLink("baneshwor-flat", "https://roomly.app/")).toBe(
+      'Dashboard for "baneshwor-flat": https://roomly.app/login?room=baneshwor-flat',
+    );
+  });
+
+  it("asks an admin to set up a group that has no login yet", () => {
+    expect(formatDashboardLink(null, app)).toBe(
+      "This group has no dashboard login yet. A group admin can set one up: https://roomly.app/setup",
+    );
+  });
+
+  it("tells people where to start", () => {
+    expect(formatSetupHint(app)).toBe(
+      "Hi! I track a room's shared expenses. Add me to your group and connect it here: https://roomly.app/setup",
+    );
+  });
+
+  it("explains that only admins can connect a group", () => {
+    expect(ADMINS_ONLY_TEXT).toBe(
+      "Only a group admin can connect Roomly. If you post as an anonymous admin, turn that off and try again.",
     );
   });
 });
