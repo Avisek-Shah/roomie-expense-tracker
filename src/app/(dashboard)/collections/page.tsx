@@ -43,7 +43,7 @@ import { PotCard } from "@/components/roomly/pot-card";
 import { StatusBadge } from "@/components/roomly/status-badge";
 import { bsMonthBounds } from "@/lib/bs";
 import { dashboardSource } from "@/lib/dashboard/source";
-import { monthPot, potSummary, stillOwed } from "@/lib/dashboard/standings";
+import { monthPot, potSummary, stillOwed, sum } from "@/lib/dashboard/standings";
 import {
   collectionView,
   earlierOwedLine,
@@ -72,10 +72,10 @@ export default async function CollectionsPage({
     source.paymentsForMonth(month),
     source.firstMonth(),
   ]);
-  const pot = potView(potSummary(monthPot(totals), members.length), month, isCurrentMonth(month, now));
-  const earlier = stillOwed(allCollections, members).filter(
-    (share) => share.month < month
-  );
+  const owed = stillOwed(allCollections, members);
+  const owedTotal = sum(owed.map((share) => share.amount));
+  const pot = potView(potSummary(monthPot(totals), members.length, owedTotal), month, isCurrentMonth(month, now));
+  const earlier = owed.filter((share) => share.month < month);
 
   return (
     <>

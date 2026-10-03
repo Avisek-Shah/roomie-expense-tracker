@@ -9,6 +9,7 @@ import {
   COLLECTION_EDIT_TEXT,
   formatCollectionCreated,
   formatCollectionExists,
+  formatCollectionNotCreated,
   formatCommandReject,
   formatEditNotApplied,
   formatEditReject,
@@ -138,6 +139,7 @@ async function findPaymentCollection(
   groupId: string,
   userId: string,
   label: string,
+  month: string,
   replacingMessageId?: bigint,
 ) {
   const collections = await prisma.collection.findMany({
@@ -147,19 +149,18 @@ async function findPaymentCollection(
     },
   });
 
-  return pickCollection(
-    collections.map(({ contributions, ...collection }) => ({
-      ...collection,
-      paid: contributions
-        // An edited message's old payment is being replaced, so it must not count.
-        .filter((contribution) => contribution.telegramMessageId !== replacingMessageId)
-        .reduce((total, contribution) => total.plus(contribution.amount), new Prisma.Decimal(0)),
-    })),
-  );
+  const standings = collections.map(({ contributions, ...collection }) => ({
+    ...collection,
+    paid: contributions
+      // An edited message's old payment is being replaced, so it must not count.
+      .filter((contribution) => contribution.telegramMessageId !== replacingMessageId)
+      .reduce((total, contribution) => total.plus(contribution.amount), new Prisma.Decimal(0)),
+  }));
+  return { collection: pickCollection(standings, month), labelExists: standings.length > 0 };
 }
 
-async function unknownCollectionReply(groupId: string, label: string, sentAt: Date) {
-  const month = bsMonthOf(sentAt);
+async function noCollectionReply(groupId: string, label: string, month: string, labelExists: boolean) {
+  if (labelExists) return formatCollectionNotCreated(label, month);
   const monthCollections = await prisma.collection.findMany({
     where: { groupId, month },
     orderBy: { createdAt: "asc" },
@@ -234,10 +235,11 @@ bot.command("paid", async (ctx) => {
   try {
     const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
     const paidAt = new Date(ctx.msg.date * 1000);
+    const month = bsMonthOf(paidAt);
 
-    const collection = await findPaymentCollection(groupId, userId, args.label);
+    const { collection, labelExists } = await findPaymentCollection(groupId, userId, args.label, month);
     if (!collection) {
-      await replySafely(ctx, await unknownCollectionReply(groupId, args.label, paidAt));
+      await replySafely(ctx, await noCollectionReply(groupId, args.label, month, labelExists));
       return;
     }
 
@@ -364,9 +366,16 @@ async function mirrorPaymentEdit(
     const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
     // The original send time, never edit_date, as for expenses.
     const paidAt = new Date(message.date * 1000);
-    const collection = await findPaymentCollection(groupId, userId, args.label, telegramMessageId);
+    const month = bsMonthOf(paidAt);
+    const { collection, labelExists } = await findPaymentCollection(
+      groupId,
+      userId,
+      args.label,
+      month,
+      telegramMessageId,
+    );
     if (!collection) {
-      const reply = await unknownCollectionReply(groupId, args.label, paidAt);
+      const reply = await noCollectionReply(groupId, args.label, month, labelExists);
       await replySafely(ctx, formatEditNotApplied(reply));
       return;
     }

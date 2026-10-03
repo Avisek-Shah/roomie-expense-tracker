@@ -18,9 +18,10 @@ export type CollectionStanding = {
   paid: Prisma.Decimal;
 };
 
-// Labels repeat monthly: settle the oldest month still owed, else the latest.
-export function pickCollection<T extends CollectionStanding>(collections: T[]): T | null {
+// Labels repeat monthly: settle the oldest month still owed, else this month's.
+export function pickCollection<T extends CollectionStanding>(collections: T[], month: string): T | null {
   const oldestFirst = [...collections].sort((a, b) => a.month.localeCompare(b.month));
   const owed = oldestFirst.find((collection) => collection.paid.lt(collection.amountPerPerson));
-  return owed ?? oldestFirst.at(-1) ?? null;
+  // An extra on last month never moves forward, so it would look unpaid forever
+  return owed ?? oldestFirst.find((collection) => collection.month === month) ?? null;
 }

@@ -4,7 +4,7 @@ import { Prisma } from "../../generated/prisma/browser";
 import { bsMonthBounds, bsMonthOf } from "../bs";
 import type { ContributionRow, ExpenseRow, UserRow } from "./rows";
 import { dashboardSource, memorySource, resolvePreview } from "./source";
-import { collectionShares, monthPot, potSummary, stillOwed } from "./standings";
+import { collectionShares, monthPot, potSummary, stillOwed, sum } from "./standings";
 import { supplyViews } from "./views";
 
 const d = (value: string) => new Prisma.Decimal(value);
@@ -19,12 +19,13 @@ async function load(preview: string) {
     source.members(),
     source.allCollections(),
   ]);
+  const owed = stillOwed(collections, members);
   return {
     source,
     members,
     collections,
-    pot: potSummary(monthPot(totals), members.length),
-    owed: stillOwed(collections, members),
+    pot: potSummary(monthPot(totals), members.length, sum(owed.map((share) => share.amount))),
+    owed,
   };
 }
 
@@ -78,7 +79,7 @@ describe("default data", () => {
     const summary = async (month: string) => {
       const { start, end } = bsMonthBounds(month);
       const pot = monthPot(await source.monthTotals(start, end));
-      return [pot.openingBalance, pot.paidIn, pot.spent, potSummary(pot, members.length).left].map((amount) =>
+      return [pot.openingBalance, pot.paidIn, pot.spent, potSummary(pot, members.length, d("0")).left].map((amount) =>
         amount.toFixed(2),
       );
     };
@@ -184,7 +185,7 @@ describe("settlement example", () => {
   async function summary(month: string) {
     const { start, end } = bsMonthBounds(month);
     const pot = monthPot(await source.monthTotals(start, end));
-    return [pot.openingBalance, pot.paidIn, pot.spent, potSummary(pot, 1).left].map((amount) => amount.toFixed(2));
+    return [pot.openingBalance, pot.paidIn, pot.spent, potSummary(pot, 1, d("0")).left].map((amount) => amount.toFixed(2));
   }
 
   it.each([

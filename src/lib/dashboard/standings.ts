@@ -79,14 +79,17 @@ export function monthPot(totals: MonthTotals): PotTotals {
   };
 }
 
-export function potSummary(totals: PotTotals, memberCount: number): PotSummary {
+export function potSummary(totals: PotTotals, memberCount: number, owedTotal: Decimal): PotSummary {
   const left = totals.openingBalance.plus(totals.paidIn).minus(totals.spent);
   const shortBy = left.lt(0) ? left.neg() : null;
+  // Unpaid shares will still come in, so only the rest needs a new collection
+  const afterOwed = left.plus(owedTotal);
+  const uncovered = afterOwed.lt(0) ? afterOwed.neg() : null;
   return {
     ...totals,
     left,
     shortBy,
     // Whole rupees rounded up, so the gap is always fully covered
-    collectEach: shortBy && memberCount > 0 ? shortBy.div(memberCount).ceil() : null,
+    collectEach: uncovered && memberCount > 0 ? uncovered.div(memberCount).ceil() : null,
   };
 }

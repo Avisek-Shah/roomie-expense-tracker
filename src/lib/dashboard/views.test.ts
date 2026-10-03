@@ -98,7 +98,7 @@ describe("groupExpensesByDay", () => {
 
 describe("potView", () => {
   it("shows what is left this month and how it adds up", () => {
-    expect(potView(potSummary(totals("1000", "24700", "22460"), 4), "2083-06", true)).toEqual({
+    expect(potView(potSummary(totals("1000", "24700", "22460"), 4, d("0")), "2083-06", true)).toEqual({
       title: "Ashwin 2083",
       current: true,
       over: false,
@@ -112,7 +112,7 @@ describe("potView", () => {
   });
 
   it("shows this month's overspend and the command to cover it", () => {
-    expect(potView(potSummary(totals("1000", "20000", "22800"), 4), "2083-06", true)).toMatchObject({
+    expect(potView(potSummary(totals("1000", "20000", "22800"), 4, d("0")), "2083-06", true)).toMatchObject({
       over: true,
       status: "Over budget",
       headline: "Over by Rs 1,800.00",
@@ -121,7 +121,7 @@ describe("potView", () => {
   });
 
   it("calls a past month's bottom line its closing", () => {
-    expect(potView(potSummary(totals("1000", "24700", "22460"), 4), "2083-05", false)).toMatchObject({
+    expect(potView(potSummary(totals("1000", "24700", "22460"), 4, d("0")), "2083-05", false)).toMatchObject({
       title: "Bhadra 2083",
       over: false,
       status: "Closing",
@@ -131,7 +131,7 @@ describe("potView", () => {
   });
 
   it("never offers /collect for a past overspent month", () => {
-    expect(potView(potSummary(totals("1000", "20000", "22800"), 4), "2083-05", false)).toMatchObject({
+    expect(potView(potSummary(totals("1000", "20000", "22800"), 4, d("0")), "2083-05", false)).toMatchObject({
       over: true,
       status: "Closed over",
       headline: "Closed over by Rs 1,800.00",

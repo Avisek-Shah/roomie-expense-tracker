@@ -115,23 +115,36 @@ describe("stillOwed", () => {
 
 describe("potSummary", () => {
   it("adds opening and paid in, minus spent", () => {
-    const pot = potSummary(totals("1000", "24700", "22460"), 4);
+    const pot = potSummary(totals("1000", "24700", "22460"), 4, d("0"));
     expect(pot.left.toFixed(2)).toBe("3240.00");
     expect(pot.shortBy).toBeNull();
   });
 
   it("splits a shortfall into whole rupees each", () => {
-    const pot = potSummary(totals("1000", "20000", "22800"), 4);
+    const pot = potSummary(totals("1000", "20000", "22800"), 4, d("0"));
     expect(pot.shortBy?.toFixed(2)).toBe("1800.00");
     expect(pot.collectEach?.toFixed(0)).toBe("450");
   });
 
   it("rounds each share up", () => {
-    expect(potSummary(totals("0", "0", "1000"), 3).collectEach?.toFixed(0)).toBe("334");
+    expect(potSummary(totals("0", "0", "1000"), 3, d("0")).collectEach?.toFixed(0)).toBe("334");
   });
 
   it("has no per-person amount without members", () => {
-    expect(potSummary(totals("0", "0", "1000"), 0).collectEach).toBeNull();
+    expect(potSummary(totals("0", "0", "1000"), 0, d("0")).collectEach).toBeNull();
+  });
+
+  // Kartik closes Rs 271 over while Mina's Rs 273 extra share is still unpaid
+  it.each(["273", "271"])("asks for nothing when Rs %s still owed covers the shortfall", (owed) => {
+    const pot = potSummary(totals("610", "8819", "9700"), 4, d(owed));
+    expect(pot.shortBy?.toFixed(2)).toBe("271.00");
+    expect(pot.collectEach).toBeNull();
+  });
+
+  it("asks only for the part still owed money will not cover", () => {
+    const pot = potSummary(totals("1000", "20000", "22800"), 4, d("1000"));
+    expect(pot.shortBy?.toFixed(2)).toBe("1800.00");
+    expect(pot.collectEach?.toFixed(0)).toBe("200");
   });
 });
 
@@ -146,17 +159,17 @@ describe("monthPot", () => {
       "3000.00",
       "450.75",
     ]);
-    expect(potSummary(pot, 4).left.toFixed(2)).toBe("9349.25");
+    expect(potSummary(pot, 4, d("0")).left.toFixed(2)).toBe("9349.25");
   });
 
   it("lets an overspent month close below zero", () => {
-    const summary = potSummary(month("0", "0", "500", "2300.50"), 4);
+    const summary = potSummary(month("0", "0", "500", "2300.50"), 4, d("0"));
     expect(summary.left.toFixed(2)).toBe("-800.50");
     expect(summary.shortBy?.toFixed(2)).toBe("800.50");
     expect(summary.collectEach?.toFixed(0)).toBe("201");
   });
 
   it("closes an empty month at its opening", () => {
-    expect(potSummary(month("9500", "750.50", "0", "0"), 4).left.toFixed(2)).toBe("9749.50");
+    expect(potSummary(month("9500", "750.50", "0", "0"), 4, d("0")).left.toFixed(2)).toBe("9749.50");
   });
 });

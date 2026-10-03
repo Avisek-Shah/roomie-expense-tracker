@@ -7,6 +7,7 @@ import {
   describeProblem,
   formatCollectionCreated,
   formatCollectionExists,
+  formatCollectionNotCreated,
   formatCommandReject,
   formatEditNotApplied,
   formatEditReject,
@@ -142,6 +143,12 @@ describe("messages: collections and payments", () => {
   it("says when the month has no collections at all", () => {
     expect(formatUnknownCollection("grocery", "2083-07", [])).toBe(
       "There are no collections for Kartik 2083 yet. Create one with: /collect <label> <amount each>",
+    );
+  });
+
+  it("asks for this month's collection before taking a payment ahead of it", () => {
+    expect(formatCollectionNotCreated("grocery", "2083-07")).toBe(
+      'Nothing was saved. You\'ve paid every "grocery" collection, and there\'s none for Kartik 2083 yet. Create it first: /collect grocery <amount each>',
     );
   });
 

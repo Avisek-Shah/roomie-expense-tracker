@@ -41,7 +41,7 @@ import { RefreshButton } from "@/components/roomly/refresh-button";
 import { SupplyIcon } from "@/components/roomly/supply-icon";
 import { bsMonthBounds, bsMonthOf } from "@/lib/bs";
 import { dashboardSource } from "@/lib/dashboard/source";
-import { monthPot, potSummary, stillOwed } from "@/lib/dashboard/standings";
+import { monthPot, potSummary, stillOwed, sum } from "@/lib/dashboard/standings";
 import {
   expenseView,
   owedView,
@@ -72,8 +72,10 @@ export default async function HomePage({ searchParams }: PageProps<"/">) {
       source.latestPayments(LATEST_LIMIT),
       source.swaps(),
     ]);
-  const pot = potView(potSummary(monthPot(totals), members.length), month, true);
-  const owed = stillOwed(collections, members).map(owedView);
+  const owedShares = stillOwed(collections, members);
+  const owedTotal = sum(owedShares.map((share) => share.amount));
+  const pot = potView(potSummary(monthPot(totals), members.length, owedTotal), month, true);
+  const owed = owedShares.map(owedView);
 
   return (
     <>

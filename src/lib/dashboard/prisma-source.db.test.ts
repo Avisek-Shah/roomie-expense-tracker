@@ -4,7 +4,7 @@ import { addCollection, addExpense, addGroup, addPayment, addSwap, addUser, rese
 import { bsMonthBounds } from "../bs";
 import { prisma } from "../prisma";
 import { prismaSource } from "./prisma-source";
-import { monthPot, potSummary, stillOwed } from "./standings";
+import { monthPot, potSummary, stillOwed, sum } from "./standings";
 
 beforeEach(resetDatabase);
 afterAll(() => prisma.$disconnect());
@@ -118,8 +118,11 @@ describe("prismaSource", () => {
     ]);
     // A float sum would give 0.30000000000000004
     expect(totals.spent.toString()).toBe("0.3");
-    expect(potSummary(monthPot(totals), members.length).left.toFixed(2)).toBe("3500.20");
-    expect(stillOwed(collections, members).map((share) => [share.user.displayName, share.amount.toFixed(2)])).toEqual([
+    const owed = stillOwed(collections, members);
+    expect(potSummary(monthPot(totals), members.length, sum(owed.map((share) => share.amount))).left.toFixed(2)).toBe(
+      "3500.20",
+    );
+    expect(owed.map((share) => [share.user.displayName, share.amount.toFixed(2)])).toEqual([
       ["Sita", "500.00"],
     ]);
   });

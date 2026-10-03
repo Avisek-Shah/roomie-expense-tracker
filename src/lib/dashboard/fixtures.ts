@@ -147,7 +147,12 @@ export function buildDataset(name: DatasetName, now: Date): Dataset {
     case "low":
       return { ...base, expenses: [...base.expenses, expense(["e14", sita, "gas stove and cylinder", "12245.50", [2, 1]])] };
     case "overspent":
-      return { ...base, expenses: [...base.expenses, expense(["e14", jay, "fridge repair", "16045.50", [2, 1]])] };
+      // Settled first: money still owed would cover the gap and hide the alert
+      return {
+        ...base,
+        collections: collections([...PAYMENTS, ...SETTLING_PAYMENTS]),
+        expenses: [...base.expenses, expense(["e14", jay, "fridge repair", "19815.00", [2, 1]])],
+      };
     case "day-one":
       return {
         openingBalance: d("1000"),

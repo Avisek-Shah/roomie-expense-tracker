@@ -173,6 +173,10 @@ export function formatUnknownCollection(
   return `I don't see a "${label}" collection. Open collections: ${open.join(", ")}. To create one: ${COLLECT_FORMAT}`;
 }
 
+export function formatCollectionNotCreated(label: string, month: string): string {
+  return `Nothing was saved. You've paid every "${label}" collection, and there's none for ${bsMonthName(month)} yet. Create it first: /collect ${label} <amount each>`;
+}
+
 export const NEW_FORMAT = "/new <item>";
 
 const SWAP_HINTS: Record<SwapProblemReason, string> = {
