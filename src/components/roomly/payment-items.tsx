@@ -8,9 +8,9 @@ import {
   ItemSeparator,
   ItemTitle,
 } from "@/components/ui/item";
-import type { Payment } from "@/lib/mock-data";
+import type { PaymentView } from "@/lib/dashboard/views";
 
-export function PaymentItems({ payments }: { payments: Payment[] }) {
+export function PaymentItems({ payments }: { payments: PaymentView[] }) {
   return (
     <ItemGroup className="gap-0">
       {payments.map((payment, index) => (

@@ -7,6 +7,7 @@ import {
   describeProblem,
   formatCollectionCreated,
   formatCollectionExists,
+  formatCollectionNotCreated,
   formatCommandReject,
   formatEditNotApplied,
   formatEditReject,
@@ -85,7 +86,7 @@ describe("messages", () => {
 });
 
 describe("messages: collections and payments", () => {
-  const grocery = { label: "grocery", month: "2026-09", amountPerPerson: d("1500.00") };
+  const grocery = { label: "grocery", month: "2083-06", amountPerPerson: d("1500.00") };
 
   it("keeps the expense help and adds the commands", () => {
     expect(HELP_TEXT.startsWith("Roomly: how to add expenses")).toBe(true);
@@ -94,48 +95,60 @@ describe("messages: collections and payments", () => {
     expect(HELP_TEXT).toContain("/paid 1500 grocery");
   });
 
+  it("says months follow the BS calendar", () => {
+    expect(HELP_TEXT).toContain(
+      "- Months follow the Nepali calendar (BS): a collection belongs to the BS month it was created in.",
+    );
+  });
+
   it("confirms a new collection without trailing zeros", () => {
-    expect(formatCollectionCreated(grocery)).toBe("Created: grocery, 1500 each for 2026-09");
+    expect(formatCollectionCreated(grocery)).toBe("Created: grocery, 1500 each for Ashwin 2083");
     expect(formatCollectionCreated({ ...grocery, label: "wifi", amountPerPerson: d("269.50") })).toBe(
-      "Created: wifi, 269.5 each for 2026-09",
+      "Created: wifi, 269.5 each for Ashwin 2083",
     );
   });
 
   it("says an existing collection was left alone", () => {
     expect(formatCollectionExists(grocery)).toBe(
-      'There\'s already a "grocery" collection for 2026-09 (1500 each). Nothing changed.',
+      'There\'s already a "grocery" collection for Ashwin 2083 (1500 each). Nothing changed.',
     );
   });
 
   it("shows what is still to pay", () => {
     expect(formatPaymentStatus("D", grocery, d("1000"))).toBe(
-      "D: grocery (2026-09), 1000 of 1500, 500 still to pay",
+      "D: grocery (Ashwin 2083), 1000 of 1500, 500 still to pay",
     );
   });
 
   it("shows a payment in full", () => {
     expect(formatPaymentStatus("A", grocery, d("1500"))).toBe(
-      "A: grocery (2026-09), 1500 of 1500, paid in full",
+      "A: grocery (Ashwin 2083), 1500 of 1500, paid in full",
     );
   });
 
   it("shows an over-payment as extra", () => {
     expect(formatPaymentStatus("A", grocery, d("1600"))).toBe(
-      "A: grocery (2026-09), 1600 of 1500, paid in full (100 extra)",
+      "A: grocery (Ashwin 2083), 1600 of 1500, paid in full (100 extra)",
     );
   });
 
   it("lists this month's collections when the label is unknown", () => {
     expect(
-      formatUnknownCollection("grocry", "2026-09", [grocery, { label: "wifi", month: "2026-09" }]),
+      formatUnknownCollection("grocry", "2083-06", [grocery, { label: "wifi", month: "2083-06" }]),
     ).toBe(
-      'I don\'t see a "grocry" collection. Open collections: grocery (2026-09), wifi (2026-09). To create one: /collect <label> <amount each>',
+      'I don\'t see a "grocry" collection. Open collections: grocery (Ashwin 2083), wifi (Ashwin 2083). To create one: /collect <label> <amount each>',
     );
   });
 
   it("says when the month has no collections at all", () => {
-    expect(formatUnknownCollection("grocery", "2026-10", [])).toBe(
-      "There are no collections for 2026-10 yet. Create one with: /collect <label> <amount each>",
+    expect(formatUnknownCollection("grocery", "2083-07", [])).toBe(
+      "There are no collections for Kartik 2083 yet. Create one with: /collect <label> <amount each>",
+    );
+  });
+
+  it("asks for this month's collection before taking a payment ahead of it", () => {
+    expect(formatCollectionNotCreated("grocery", "2083-07")).toBe(
+      'Nothing was saved. You\'ve paid every "grocery" collection, and there\'s none for Kartik 2083 yet. Create it first: /collect grocery <amount each>',
     );
   });
 
@@ -159,7 +172,7 @@ describe("messages: collections and payments", () => {
 });
 
 describe("messages: edited payments", () => {
-  const grocery = { label: "grocery", month: "2026-09", amountPerPerson: d("1500") };
+  const grocery = { label: "grocery", month: "2083-06", amountPerPerson: d("1500") };
 
   it("tells the group how to fix a /paid typo", () => {
     expect(HELP_TEXT).toContain('Typo in /paid? Edit the message. To remove it, edit it to "cancel".');
@@ -167,7 +180,7 @@ describe("messages: edited payments", () => {
 
   it("prefixes the new status with Updated", () => {
     expect(formatPaymentUpdated("D", grocery, d("1200"))).toBe(
-      "Updated: D: grocery (2026-09), 1200 of 1500, 300 still to pay",
+      "Updated: D: grocery (Ashwin 2083), 1200 of 1500, 300 still to pay",
     );
   });
 
@@ -215,14 +228,14 @@ describe("messages: swaps", () => {
   });
 
   it("uses the singular for one day", () => {
-    expect(formatSwapLasted("gas", 1, "1 Oct", "2 Oct")).toBe(
-      "gas: new one started. The previous one lasted 1 day (1 Oct to 2 Oct).",
+    expect(formatSwapLasted("gas", 1, "1 Kartik", "2 Kartik")).toBe(
+      "gas: new one started. The previous one lasted 1 day (1 Kartik to 2 Kartik).",
     );
   });
 
   it("uses the plural for several days", () => {
-    expect(formatSwapLasted("gas", 38, "1 Oct", "8 Nov")).toBe(
-      "gas: new one started. The previous one lasted 38 days (1 Oct to 8 Nov).",
+    expect(formatSwapLasted("gas", 38, "15 Ashwin", "22 Kartik")).toBe(
+      "gas: new one started. The previous one lasted 38 days (15 Ashwin to 22 Kartik).",
     );
   });
 
@@ -248,7 +261,7 @@ describe("messages: swaps", () => {
         "gas",
         dates(["2026-09-01T04:15:00Z", "2026-10-01T00:15:00Z", "2026-11-07T23:15:00Z"]),
       ),
-    ).toBe("gas: new one started. The previous one lasted 38 days (1 Oct to 8 Nov).");
+    ).toBe("gas: new one started. The previous one lasted 38 days (15 Ashwin to 22 Kartik).");
   });
 });
 

@@ -3,9 +3,6 @@ import { MAX_LABEL_LENGTH } from "./parseCommand";
 
 const MS_PER_DAY = 86_400_000;
 
-// A fixed table, so the output never depends on the server's locale data.
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 export type SwapProblemReason = "missing" | "too_many" | "no_letter" | "label_too_long";
 
 export type SwapArgsResult = { ok: true; item: string } | { ok: false; reason: SwapProblemReason };
@@ -23,11 +20,6 @@ export function daysBetween(fromDay: string, toDay: string): number {
 export function lastedDays(swapDates: Date[]): number[] {
   const days = swapDates.map(kathmanduDay);
   return days.slice(1).map((day, index) => daysBetween(days[index], day));
-}
-
-export function formatDayMonth(day: string): string {
-  const [, month, date] = day.split("-");
-  return `${Number(date)} ${MONTHS[Number(month) - 1]}`;
 }
 
 // Reads structure only: one word with a letter. There is no list of items.

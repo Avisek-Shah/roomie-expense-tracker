@@ -1,39 +1,62 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
+import { monthName, monthNav } from "@/lib/months";
+
+export function monthHref(month: string, preview: string | string[] | undefined) {
+  const params = new URLSearchParams({ month });
+  if (typeof preview === "string") params.set("preview", preview);
+  return `?${params}`;
+}
 
 export function MonthSwitcher({
-  label,
-  previousHref,
+  month,
+  now,
+  floor,
+  hrefFor,
 }: {
-  label: string;
-  previousHref: string;
+  month: string;
+  now: Date;
+  floor: string | null;
+  hrefFor: (month: string) => string;
 }) {
+  const { previous, next } = monthNav(month, now, floor);
+
   return (
     <ButtonGroup aria-label="Month">
-      <Button
-        variant="outline"
-        size="icon-lg"
-        className="size-11"
-        nativeButton={false}
-        render={<Link href={previousHref} aria-label="Previous month" />}
-      >
+      <StepButton href={previous && hrefFor(previous)} label="Previous month">
         <IconChevronLeft />
-      </Button>
+      </StepButton>
       <ButtonGroupText aria-live="polite" className="justify-center md:min-w-36">
-        {label}
+        {monthName(month)}
       </ButtonGroupText>
-      {/* No future months, so next is off on the current month */}
-      <Button
-        variant="outline"
-        size="icon-lg"
-        className="size-11"
-        disabled
-        aria-label="Next month"
-      >
+      <StepButton href={next && hrefFor(next)} label="Next month">
         <IconChevronRight />
-      </Button>
+      </StepButton>
     </ButtonGroup>
+  );
+}
+
+// No future months, and none before the first record
+function StepButton({ href, label, children }: { href: string | null; label: string; children: ReactNode }) {
+  if (!href) {
+    return (
+      <Button variant="outline" size="icon-lg" className="size-11" disabled aria-label={label}>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="icon-lg"
+      className="size-11"
+      nativeButton={false}
+      render={<Link href={href} aria-label={label} />}
+    >
+      {children}
+    </Button>
   );
 }

@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { Prisma } from "../generated/prisma/browser";
-import { kathmanduDay, monthOf, pickCollection } from "./collections";
+import { kathmanduDay, pickCollection } from "./collections";
 
 const d = (value: string) => new Prisma.Decimal(value);
-
-describe("monthOf", () => {
-  it("keeps the last second of the month in Kathmandu", () => {
-    expect(monthOf(new Date("2026-09-30T18:14:59Z"))).toBe("2026-09");
-  });
-
-  it("moves to the next month at Kathmandu midnight", () => {
-    expect(monthOf(new Date("2026-09-30T18:15:00Z"))).toBe("2026-10");
-  });
-});
 
 describe("kathmanduDay", () => {
   it.each([
@@ -35,29 +25,39 @@ describe("pickCollection", () => {
   });
 
   it("picks the only collection", () => {
-    const only = collection("2026-09", "0");
-    expect(pickCollection([only])).toBe(only);
+    const only = collection("2083-06", "0");
+    expect(pickCollection([only], "2083-06")).toBe(only);
   });
 
   it("picks an unpaid older month over a newer one", () => {
-    const september = collection("2026-09", "1000");
-    const october = collection("2026-10", "0");
-    expect(pickCollection([october, september])).toBe(september);
+    const ashwin = collection("2083-06", "1000");
+    const kartik = collection("2083-07", "0");
+    expect(pickCollection([kartik, ashwin], "2083-07")).toBe(ashwin);
   });
 
   it("moves on once the older month is paid in full", () => {
-    const september = collection("2026-09", "1500");
-    const october = collection("2026-10", "0");
-    expect(pickCollection([september, october])).toBe(october);
+    const ashwin = collection("2083-06", "1500");
+    const kartik = collection("2083-07", "0");
+    expect(pickCollection([ashwin, kartik], "2083-07")).toBe(kartik);
   });
 
-  it("picks the latest month when every month is paid in full", () => {
-    const september = collection("2026-09", "1500");
-    const october = collection("2026-10", "1600");
-    expect(pickCollection([october, september])).toBe(october);
+  it("settles last month's debt before this month's collection exists", () => {
+    const ashwin = collection("2083-06", "0");
+    expect(pickCollection([ashwin], "2083-07")).toBe(ashwin);
+  });
+
+  it("adds extra to this month's collection when every month is paid in full", () => {
+    const ashwin = collection("2083-06", "1500");
+    const kartik = collection("2083-07", "1600");
+    expect(pickCollection([kartik, ashwin], "2083-07")).toBe(kartik);
+  });
+
+  it("never parks a payment on a paid month before this month's collection exists", () => {
+    const ashwin = collection("2083-06", "1500");
+    expect(pickCollection([ashwin], "2083-07")).toBeNull();
   });
 
   it("finds nothing when no collection has the label", () => {
-    expect(pickCollection([])).toBeNull();
+    expect(pickCollection([], "2083-07")).toBeNull();
   });
 });

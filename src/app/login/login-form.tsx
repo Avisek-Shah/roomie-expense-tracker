@@ -1,0 +1,39 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { logIn, type LoginState } from "./actions";
+
+const initialState: LoginState = { error: null };
+
+export function LoginForm({ next }: { next: string }) {
+  const [state, formAction, pending] = useActionState(logIn, initialState);
+
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="next" value={next} />
+      <FieldGroup>
+        <Field data-invalid={state.error ? true : undefined}>
+          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <Input
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+            aria-invalid={state.error ? true : undefined}
+            className="h-11 text-base md:text-base"
+          />
+          {state.error && <FieldError>{state.error}</FieldError>}
+        </Field>
+        <Button type="submit" size="lg" className="h-12 w-full" disabled={pending} aria-busy={pending}>
+          {pending && <Spinner data-icon="inline-start" />}
+          {pending ? "Logging in…" : "Log in"}
+        </Button>
+      </FieldGroup>
+    </form>
+  );
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysBetween, formatDayMonth, lastedDays, parseSwapArgs } from "./swaps";
+import { daysBetween, lastedDays, parseSwapArgs } from "./swaps";
 
 const dates = (values: string[]) => values.map((value) => new Date(value));
 
@@ -33,16 +33,6 @@ describe("lastedDays", () => {
     ],
   ])("measures %s", (_, swapDates, expected) => {
     expect(lastedDays(dates(swapDates))).toEqual(expected);
-  });
-});
-
-describe("formatDayMonth", () => {
-  it.each([
-    ["2026-10-01", "1 Oct"],
-    ["2026-11-08", "8 Nov"],
-    ["2026-09-30", "30 Sep"],
-  ])("shows %s as %s", (day, expected) => {
-    expect(formatDayMonth(day)).toBe(expected);
   });
 });
 

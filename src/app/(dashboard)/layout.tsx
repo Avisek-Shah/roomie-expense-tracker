@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/roomly/app-sidebar";
+import { AutoRefresh } from "@/components/roomly/auto-refresh";
 import { BottomNav } from "@/components/roomly/bottom-nav";
 
 export default function DashboardLayout({
@@ -25,6 +26,7 @@ export default function DashboardLayout({
         {children}
       </SidebarInset>
       <BottomNav />
+      <AutoRefresh />
     </SidebarProvider>
   );
 }

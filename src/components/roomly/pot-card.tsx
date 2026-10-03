@@ -10,39 +10,25 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { BotCommand } from "@/components/roomly/bot-command";
-import type { Pot } from "@/lib/mock-data";
+import type { PotView } from "@/lib/dashboard/views";
+import { cn } from "@/lib/utils";
 
-export function PotCard({ pot }: { pot: Pot }) {
-  const over = pot.overBudget;
-
+export function PotCard({ pot }: { pot: PotView }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Pot left</CardTitle>
+        <CardTitle>{pot.title}</CardTitle>
         <CardAction>
-          {over ? (
-            <Badge variant="destructive">
-              <IconAlertTriangle data-icon="inline-start" />
-              Over budget
-            </Badge>
-          ) : (
-            <Badge variant="success">
-              <IconCheck data-icon="inline-start" />
-              Left
-            </Badge>
-          )}
+          <Badge variant={pot.over ? "destructive" : pot.current ? "success" : "secondary"}>
+            {pot.over ? <IconAlertTriangle data-icon="inline-start" /> : <IconCheck data-icon="inline-start" />}
+            {pot.status}
+          </Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {over ? (
-          <p className="text-3xl font-semibold text-destructive tabular-nums">
-            Over by {over.overBy}
-          </p>
-        ) : (
-          <p className="text-3xl font-semibold text-success tabular-nums">
-            {pot.left}
-          </p>
-        )}
+        <p className={cn("text-3xl font-semibold tabular-nums", pot.over ? "text-destructive" : "text-success")}>
+          {pot.headline}
+        </p>
         <Separator />
         <dl className="flex flex-col gap-2 text-sm">
           <PotLine label="Opening" value={pot.opening} />

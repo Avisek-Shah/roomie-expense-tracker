@@ -1,0 +1,100 @@
+{
+  "_about": "Fixtures for BS/AD conversion and BS-month settlement. Verified 2026-10-03: month starts for 2083 computed from the table below, then cross-checked with two npm packages (TZ=UTC), Hamro Patro and Radio Nepal (1 Baisakh 2083 = Tuesday 2026-04-14), and six holiday dates. Still: verify against an official calendar before merging.",
+  "offsetMinutes": 345,
+  "monthLengths": {
+    "2083": [31, 31, 32, 31, 31, 31, 30, 29, 30, 29, 30, 30]
+  },
+  "yearLengths": { "2083": 365 },
+  "monthNames": ["Baisakh", "Jestha", "Ashadh", "Shrawan", "Bhadra", "Ashwin", "Kartik", "Mangsir", "Poush", "Magh", "Falgun", "Chaitra"],
+  "monthStarts2083": [
+    { "key": "2083-01", "length": 31, "startAd": "2026-04-14", "weekday": "Tue" },
+    { "key": "2083-02", "length": 31, "startAd": "2026-05-15", "weekday": "Fri" },
+    { "key": "2083-03", "length": 32, "startAd": "2026-06-15", "weekday": "Mon" },
+    { "key": "2083-04", "length": 31, "startAd": "2026-07-17", "weekday": "Fri" },
+    { "key": "2083-05", "length": 31, "startAd": "2026-08-17", "weekday": "Mon" },
+    { "key": "2083-06", "length": 31, "startAd": "2026-09-17", "weekday": "Thu" },
+    { "key": "2083-07", "length": 30, "startAd": "2026-10-18", "weekday": "Sun" },
+    { "key": "2083-08", "length": 29, "startAd": "2026-11-17", "weekday": "Tue" },
+    { "key": "2083-09", "length": 30, "startAd": "2026-12-16", "weekday": "Wed" },
+    { "key": "2083-10", "length": 29, "startAd": "2027-01-15", "weekday": "Fri" },
+    { "key": "2083-11", "length": 30, "startAd": "2027-02-13", "weekday": "Sat" },
+    { "key": "2083-12", "length": 30, "startAd": "2027-03-15", "weekday": "Mon" }
+  ],
+  "anchors": [
+    { "ad": "2026-04-14", "bs": "2083-01-01", "note": "Nepali New Year; Radio Nepal, Hamro Patro", "confidence": "high" },
+    { "ad": "2026-05-01", "bs": "2083-01-18", "note": "Buddha Jayanti (holiday list)", "confidence": "medium" },
+    { "ad": "2026-09-14", "bs": "2083-05-29", "note": "Teej / Children's Day (holiday list)", "confidence": "medium" },
+    { "ad": "2026-09-17", "bs": "2083-06-01", "note": "1 Ashwin", "confidence": "high" },
+    { "ad": "2026-10-01", "bs": "2083-06-15", "note": "", "confidence": "high" },
+    { "ad": "2026-10-03", "bs": "2083-06-17", "note": "Saturday; shown as 17 Ashoj on a published calendar", "confidence": "high" },
+    { "ad": "2026-10-17", "bs": "2083-06-31", "note": "last day of Ashwin (31 days)", "confidence": "high" },
+    { "ad": "2026-10-18", "bs": "2083-07-01", "note": "1 Kartik, Sunday", "confidence": "high" },
+    { "ad": "2026-11-10", "bs": "2083-07-24", "note": "holiday list", "confidence": "medium" },
+    { "ad": "2026-12-30", "bs": "2083-09-15", "note": "holiday list", "confidence": "medium" },
+    { "ad": "2027-02-07", "bs": "2083-10-24", "note": "holiday list", "confidence": "medium" },
+    { "ad": "2027-03-09", "bs": "2083-11-25", "note": "holiday list", "confidence": "medium" },
+    { "ad": "2027-04-13", "bs": "2083-12-30", "note": "last day of 2083 (365-day year)", "confidence": "high" }
+  ],
+  "excludedAnchors": [
+    { "ad": "2027-04-05", "claimedBs": "2083-12-23", "why": "A holiday list gives Chaitra 23 = 5 April 2027. The verified table gives 2083-12-22. Unresolved; do not use." }
+  ],
+  "provisionalAnchors": [
+    { "ad": "2027-04-14", "bs": "2084-01-01", "note": "Both packages agree, but 2084 is not verified against an official calendar." }
+  ],
+  "invalidDates": [
+    "2083-00-10", "2083-13-01", "2083-04-32", "2083-07-31", "2083-08-30", "2083-10-30", "2083-06-00"
+  ],
+  "validEdgeDates": ["2083-03-32", "2083-06-31", "2083-08-29", "2083-10-29", "2083-12-30"],
+  "instants": [
+    { "utc": "2026-09-16T18:14:59.999Z", "kathmandu": "2026-09-16 23:59:59.999", "bsMonth": "2083-05", "note": "last millisecond of Bhadra" },
+    { "utc": "2026-09-16T18:15:00.000Z", "kathmandu": "2026-09-17 00:00:00.000", "bsMonth": "2083-06", "note": "first millisecond of Ashwin" },
+    { "utc": "2026-10-01T20:00:00.000Z", "kathmandu": "2026-10-02 01:45:00.000", "bsDate": "2083-06-16", "utcDayWouldSay": "2083-06-15" },
+    { "utc": "2026-10-17T18:14:59.999Z", "kathmandu": "2026-10-17 23:59:59.999", "bsMonth": "2083-06", "note": "last millisecond of Ashwin" },
+    { "utc": "2026-10-17T18:15:00.000Z", "kathmandu": "2026-10-18 00:00:00.000", "bsMonth": "2083-07", "note": "first millisecond of Kartik" },
+    { "utc": "2026-10-17T20:00:00.000Z", "kathmandu": "2026-10-18 01:45:00.000", "bsMonth": "2083-07", "utcServerWouldSay": "2083-06" },
+    { "utc": "2027-04-13T18:14:59.999Z", "kathmandu": "2027-04-13 23:59:59.999", "bsMonth": "2083-12", "note": "last millisecond of 2083" },
+    { "utc": "2027-04-13T18:15:00.000Z", "kathmandu": "2027-04-14 00:00:00.000", "bsMonth": "2084-01", "provisional": true }
+  ],
+  "monthBounds": [
+    { "key": "2083-06", "startUtc": "2026-09-16T18:15:00.000Z", "endExclusiveUtc": "2026-10-17T18:15:00.000Z" },
+    { "key": "2083-07", "startUtc": "2026-10-17T18:15:00.000Z", "endExclusiveUtc": "2026-11-16T18:15:00.000Z" },
+    { "key": "2083-12", "startUtc": "2027-03-14T18:15:00.000Z", "endExclusiveUtc": "2027-04-13T18:15:00.000Z" }
+  ],
+  "shiftMonth": [
+    { "from": "2083-12", "by": 1, "to": "2084-01", "provisional": true },
+    { "from": "2084-01", "by": -1, "to": "2083-12", "provisional": true },
+    { "from": "2083-06", "by": 1, "to": "2083-07" },
+    { "from": "2083-01", "by": -1, "to": "2082-12" },
+    { "from": "2083-03", "by": 12, "to": "2084-03", "provisional": true }
+  ],
+  "badMonthParams": ["2083-13", "2083-00", "2083-6", "abc", "", "1899-01", "2100-01", ["2083-06", "2083-07"], null],
+  "settlementExample": {
+    "_about": "Worked example. Amounts are Decimal strings. Boundaries sit on the exact Ashwin/Kartik and Bhadra/Ashwin instants. p3 is a late payment toward the Ashwin collection.",
+    "openingBalance": "1000.00",
+    "expenses": [
+      { "id": "e1", "createdAt": "2026-09-16T18:14:59.999Z", "amount": "200.00", "month": "2083-05" },
+      { "id": "e2", "createdAt": "2026-09-16T18:15:00.000Z", "amount": "300.50", "month": "2083-06" },
+      { "id": "e3", "createdAt": "2026-10-17T18:14:59.999Z", "amount": "150.25", "month": "2083-06" },
+      { "id": "e4", "createdAt": "2026-10-17T18:15:00.000Z", "amount": "99.75", "month": "2083-07" }
+    ],
+    "payments": [
+      { "id": "p1", "paidAt": "2026-09-10T06:00:00.000Z", "amount": "6000.00", "month": "2083-05", "collection": "2083-05 grocery" },
+      { "id": "p2", "paidAt": "2026-09-20T06:00:00.000Z", "amount": "3000.00", "month": "2083-06", "collection": "2083-06 grocery" },
+      { "id": "p3", "paidAt": "2026-10-18T06:00:00.000Z", "amount": "500.00", "month": "2083-07", "collection": "2083-06 grocery" }
+    ],
+    "expected": {
+      "2083-06": { "opening": "6800.00", "paidIn": "3000.00", "spent": "450.75", "closing": "9349.25" },
+      "2083-07": { "opening": "9349.25", "paidIn": "500.00", "spent": "99.75", "closing": "9749.50" }
+    },
+    "invariants": [
+      "closing of 2083-06 equals opening of 2083-07",
+      "1000.00 + (6000.00 + 3000.00 + 500.00) - (200.00 + 300.50 + 150.25 + 99.75) = 9749.50",
+      "p3 counts in 2083-07 paidIn (cash view) but is attached to the 2083-06 collection (obligation view)"
+    ],
+    "emptyMonth": { "key": "2083-08", "paidIn": "0.00", "spent": "0.00", "opening": "9749.50", "closing": "9749.50" }
+  },
+  "rounding": [
+    { "spent": "5350.75", "people": 4, "eachRoundedUp": "1337.69", "sumOfShares": "5350.76", "leftoverStaysInPot": "0.01" },
+    { "wifiEach": "269.50", "people": 4, "total": "1078.00" }
+  ]
+}

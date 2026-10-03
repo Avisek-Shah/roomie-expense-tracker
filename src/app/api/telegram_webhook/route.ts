@@ -2,12 +2,14 @@ import { Bot, webhookCallback, type Context } from "grammy";
 import type { Chat, User } from "grammy/types";
 
 import { Prisma } from "@/generated/prisma/client";
-import { monthOf, pickCollection } from "@/lib/collections";
+import { bsMonthOf } from "@/lib/bs";
+import { pickCollection } from "@/lib/collections";
 import {
   COLLECT_FORMAT,
   COLLECTION_EDIT_TEXT,
   formatCollectionCreated,
   formatCollectionExists,
+  formatCollectionNotCreated,
   formatCommandReject,
   formatEditNotApplied,
   formatEditReject,
@@ -29,9 +31,17 @@ import {
 import { type Command, extractCommand, parseCommandArgs } from "@/lib/parseCommand";
 import { parseMessage, type ParsedItem } from "@/lib/parseMessage";
 import { prisma } from "@/lib/prisma";
+import { isRoomChat } from "@/lib/room-chat";
 import { parseSwapArgs } from "@/lib/swaps";
 
 const bot = new Bot(process.env.BOT_TOKEN!);
+
+// Runs before every handler, so other chats never reach the database
+bot.use(async (ctx, next) => {
+  if (isRoomChat(ctx.chat?.id, process.env.ROOM_CHAT_ID)) return next();
+  // Logged so the owner can find the room's chat id at setup
+  console.warn(`Ignoring update from chat ${ctx.chat?.id ?? "unknown"}`);
+});
 
 type RoomChat = Chat.GroupChat | Chat.SupergroupChat;
 type RoomSender = { chat: RoomChat; from: User };
@@ -129,6 +139,7 @@ async function findPaymentCollection(
   groupId: string,
   userId: string,
   label: string,
+  month: string,
   replacingMessageId?: bigint,
 ) {
   const collections = await prisma.collection.findMany({
@@ -138,19 +149,18 @@ async function findPaymentCollection(
     },
   });
 
-  return pickCollection(
-    collections.map(({ contributions, ...collection }) => ({
-      ...collection,
-      paid: contributions
-        // An edited message's old payment is being replaced, so it must not count.
-        .filter((contribution) => contribution.telegramMessageId !== replacingMessageId)
-        .reduce((total, contribution) => total.plus(contribution.amount), new Prisma.Decimal(0)),
-    })),
-  );
+  const standings = collections.map(({ contributions, ...collection }) => ({
+    ...collection,
+    paid: contributions
+      // An edited message's old payment is being replaced, so it must not count.
+      .filter((contribution) => contribution.telegramMessageId !== replacingMessageId)
+      .reduce((total, contribution) => total.plus(contribution.amount), new Prisma.Decimal(0)),
+  }));
+  return { collection: pickCollection(standings, month), labelExists: standings.length > 0 };
 }
 
-async function unknownCollectionReply(groupId: string, label: string, sentAt: Date) {
-  const month = monthOf(sentAt);
+async function noCollectionReply(groupId: string, label: string, month: string, labelExists: boolean) {
+  if (labelExists) return formatCollectionNotCreated(label, month);
   const monthCollections = await prisma.collection.findMany({
     where: { groupId, month },
     orderBy: { createdAt: "asc" },
@@ -186,7 +196,7 @@ bot.command("collect", async (ctx) => {
     const { groupId } = await upsertParticipants(sender.chat, sender.from);
     const telegramMessageId = BigInt(ctx.msg.message_id);
     // The send time, so a redelivered message lands in the right month.
-    const month = monthOf(new Date(ctx.msg.date * 1000));
+    const month = bsMonthOf(new Date(ctx.msg.date * 1000));
 
     const [created] = await prisma.collection.createManyAndReturn({
       data: [
@@ -225,10 +235,11 @@ bot.command("paid", async (ctx) => {
   try {
     const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
     const paidAt = new Date(ctx.msg.date * 1000);
+    const month = bsMonthOf(paidAt);
 
-    const collection = await findPaymentCollection(groupId, userId, args.label);
+    const { collection, labelExists } = await findPaymentCollection(groupId, userId, args.label, month);
     if (!collection) {
-      await replySafely(ctx, await unknownCollectionReply(groupId, args.label, paidAt));
+      await replySafely(ctx, await noCollectionReply(groupId, args.label, month, labelExists));
       return;
     }
 
@@ -355,9 +366,16 @@ async function mirrorPaymentEdit(
     const { userId, groupId } = await upsertParticipants(sender.chat, sender.from);
     // The original send time, never edit_date, as for expenses.
     const paidAt = new Date(message.date * 1000);
-    const collection = await findPaymentCollection(groupId, userId, args.label, telegramMessageId);
+    const month = bsMonthOf(paidAt);
+    const { collection, labelExists } = await findPaymentCollection(
+      groupId,
+      userId,
+      args.label,
+      month,
+      telegramMessageId,
+    );
     if (!collection) {
-      const reply = await unknownCollectionReply(groupId, args.label, paidAt);
+      const reply = await noCollectionReply(groupId, args.label, month, labelExists);
       await replySafely(ctx, formatEditNotApplied(reply));
       return;
     }
@@ -512,4 +530,13 @@ bot.on("edited_message:text", async (ctx) => {
   }
 });
 
-export const POST = webhookCallback(bot, "std/http");
+const handleUpdate = webhookCallback(bot, "std/http", { secretToken: process.env.TELEGRAM_WEBHOOK_SECRET });
+
+export async function POST(request: Request): Promise<Response> {
+  // Fail closed: without a secret anyone could post fake updates
+  if (!process.env.TELEGRAM_WEBHOOK_SECRET) {
+    console.error("TELEGRAM_WEBHOOK_SECRET is not set");
+    return new Response("Webhook not configured", { status: 500 });
+  }
+  return handleUpdate(request);
+}
