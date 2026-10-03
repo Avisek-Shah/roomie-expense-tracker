@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  allowedDevOrigins: ["reiterate-fernlike-estate.ngrok-free.dev"],
+  allowedDevOrigins: ["roomie-expense-tracker.vercel.app", "reiterate-fernlike-estate.ngrok-free.dev"],
 
   async headers() {
     return [
